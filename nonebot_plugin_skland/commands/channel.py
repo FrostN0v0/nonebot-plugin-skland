@@ -1,15 +1,21 @@
 """罗德岛动态频道命令。"""
 
+from pathlib import PurePosixPath
+from urllib.parse import urlsplit
+
 from nonebot.adapters import Bot
 from nonebot_plugin_user import UserSession
 from nonebot_plugin_alconna import UniMessage
+from nonebot_plugin_argot import Argot, ArgotEvent
 from nonebot_plugin_orm import async_scoped_session
 
+from ..config import config
 from ..exception import SklandException
 from ..render import render_ark_channel
 from .selection import check_user_character
+from ..matcher import CHANNEL_ILLUSTRATIONS_ARGOT
 from ..schemas.arknights.channel import ArkChannelView
-from ..api import get_ark_channel, get_ark_channel_image_links
+from ..api import get_ark_channel, resolve_ark_channel_illustrations
 from ..utils.message import send_reaction, send_paged_images, send_request_error
 
 
@@ -21,7 +27,6 @@ async def channel_handler(
     page_index: int | None = None,
     show_all: bool = False,
     post_index: int | None = None,
-    original: bool = False,
     favored: bool = False,
     role_index: int | None = None,
 ) -> None:
@@ -33,9 +38,6 @@ async def channel_handler(
         return
     if sum((page_index is not None, show_all, post_index is not None)) > 1:
         await UniMessage("-a、-p、-i 只能选一个").send(at_sender=True)
-        return
-    if original and post_index is None:
-        await UniMessage("获取插图请同时用 -i 指定动态编号").send(at_sender=True)
         return
     selected = await check_user_character(
         user_session.user_id, user_session, session, app_code="arknights", role_index=role_index
@@ -58,7 +60,6 @@ async def channel_handler(
             page_index=source_page,
             favored=favored,
             post_index=post_index,
-            include_emojis=not original,
         )
     except SklandException as error:
         send_reaction(user_session, "fail")
@@ -74,29 +75,38 @@ async def channel_handler(
         return
 
     page, emojis, offset = data
-    if original:
-        illustrations = page.posts[0].illustrations
-        if not illustrations:
-            await UniMessage("这条动态没有可获取的插图").send(at_sender=True)
-            return
-        links = await get_ark_channel_image_links(illustrations)
-        lines = [f"动态 #{offset + 1} · 插图"]
-        for index, link in enumerate(links, 1):
-            if link.url is None:
-                lines.append(f"{index}. 插图暂不可下载")
-            else:
-                label = "原图" if link.original else "官方高清图（原图不可用）"
-                lines.append(f"{index}. {label}\n{link.url}")
-        await UniMessage("\n".join(lines)).send(reply_to=True)
-        send_reaction(user_session, "done" if any(link.url for link in links) else "fail")
-        return
-
     view = ArkChannelView.from_page(
         page, emojis, page_index=source_page, favored=favored, offset=offset, detail=post_index is not None
     )
     images = await render_ark_channel(view)
     title = "我的赞" if favored else "罗德岛动态频道"
+    attachment = None
     if post_index is not None:
         title = f"{title} · 动态 #{post_index}"
-    await send_paged_images(images, platform=user_session.platform, bot_id=bot.self_id, title=title)
+        attachment = Argot(
+            CHANNEL_ILLUSTRATIONS_ARGOT,
+            command="原图",
+            expired_at=config.argot_expire,
+            extra={"sources": [illustration.source_url for illustration in view.posts[0].illustrations]},
+        )
+    await send_paged_images(
+        images, platform=user_session.platform, bot_id=bot.self_id, title=title, attachment=attachment
+    )
     send_reaction(user_session, "done")
+
+
+async def send_channel_illustrations(event: ArgotEvent) -> None:
+    sources = event.extra["sources"]
+    if not sources:
+        await event.target.send("这条动态没有插图")
+        return
+
+    unavailable = 0
+    for url in await resolve_ark_channel_illustrations(sources):
+        if url is None:
+            unavailable += 1
+            continue
+        name = PurePosixPath(urlsplit(url).path).name
+        await event.target.send(UniMessage.image(url=url, name=name), fallback=False)
+    if unavailable:
+        await event.target.send(f"有 {unavailable} 张插图暂时无法发送")

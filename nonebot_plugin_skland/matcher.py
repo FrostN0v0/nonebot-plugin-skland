@@ -19,6 +19,8 @@ from nonebot_plugin_alconna import (
 ns = Namespace("skland", disable_builtin_options=set())
 alc_config.namespaces["skland"] = ns
 
+CHANNEL_ILLUSTRATIONS_ARGOT = "skland_channel_illustrations"
+
 
 def _role_option() -> Option:
     return Option(
@@ -139,7 +141,6 @@ skland_command = Alconna(
         Option("-p|--page", Args["page_index", int], help_text="查看所选列表的指定页，首页为 1"),
         Option("-a|--all", help_text="查看所选列表的全部可用动态"),
         Option("-i|--index", Args["post_index", int], help_text="查看所选列表中对应编号的单条动态"),
-        Option("-o|--original", help_text="配合 -i 获取该条动态的插图下载链接"),
         help_text="查看本人的罗德岛动态频道",
     ),
     Subcommand(

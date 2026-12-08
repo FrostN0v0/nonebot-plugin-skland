@@ -176,13 +176,14 @@ class ArkChannelIllustration:
         ratio = _positive_number(asset.width / asset.height) if asset.width and asset.height else None
         return cls(image[0], _image_variant(image, _preview_rendition(ratio)) or image[0], ratio)
 
-    def download_candidates(self) -> Iterator[tuple[str, bool]]:
-        if image := _image_match(self.source_url):
-            existing = _EXISTING_RENDITION.search(image["stem"])
-            if existing is None or existing[1].lower() == "h1440":
-                yield self.source_url, existing is None
-            if hd_url := _image_variant(image, "h1440", replace=True):
-                yield hd_url, False
+
+def channel_illustration_candidates(source: str) -> Iterator[str]:
+    if image := _image_match(source):
+        existing = _EXISTING_RENDITION.search(image["stem"])
+        if existing is None or existing[1].lower() == "h1440":
+            yield source
+        if hd_url := _image_variant(image, "h1440", replace=True):
+            yield hd_url
 
 
 @dataclass(frozen=True, slots=True)

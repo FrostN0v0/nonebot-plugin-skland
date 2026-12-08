@@ -156,39 +156,6 @@ async def test_channel_empty_list_does_not_fetch_emojis(channel_api, page_index)
 
 
 @pytest.mark.asyncio
-async def test_channel_original_request_reads_only_post_assets(channel_api):
-    install, call = channel_api
-    urls = [_POST_IMAGES + filename for filename in ("portrait.jpg", "landscape.png")]
-
-    def respond(endpoint, _):
-        assert endpoint == "posts"
-        return _envelope(
-            {
-                "posts": [
-                    {
-                        "coverUrl": _POST_IMAGES + "cover.png",
-                        "author": {"avatar": _CDN + "character-avatar/v1/amiya.png"},
-                        "assets": [
-                            {"type": "image", "url": urls[0]},
-                            {"type": "audio", "coverUrl": _POST_IMAGES + "music.png"},
-                            {"type": "image", "url": urls[1]},
-                        ],
-                    }
-                ],
-                "hasMore": False,
-            }
-        )
-
-    install(respond)
-    result = await call(post_index=1, include_emojis=False)
-
-    assert result is not None
-    page, emojis, _ = result
-    assert not emojis.emojis
-    assert [image.source_url for image in page.posts[0].illustrations] == urls
-
-
-@pytest.mark.asyncio
 @pytest.mark.parametrize("next_page", [{"posts": []}, {"posts": [], "hasMore": "false"}])
 async def test_channel_does_not_publish_incomplete_all_result(channel_api, next_page):
     from nonebot_plugin_skland.exception import RequestException
@@ -264,11 +231,8 @@ class _UnreadImageBody(httpx.AsyncByteStream):
 
 
 @pytest.mark.asyncio
-async def test_channel_image_links_probe_official_urls_without_credentials_or_download(app, mocker):
-    from nonebot.compat import type_validate_python
-
-    from nonebot_plugin_skland.api import get_ark_channel_image_links
-    from nonebot_plugin_skland.schemas import ArkChannelPage, ArkChannelIllustration
+async def test_channel_probes_sendable_illustrations_without_credentials_or_download(app, mocker):
+    from nonebot_plugin_skland.api import resolve_ark_channel_illustrations
 
     raw = _POST_IMAGES + "raw.jpeg"
     portrait = _POST_IMAGES + "portrait.png"
@@ -276,20 +240,16 @@ async def test_channel_image_links_probe_official_urls_without_credentials_or_do
     existing_rendition = _POST_IMAGES + "render-w800.png"
     rendition_hd = _POST_IMAGES + "render-h1440.png"
     bad_mime = _POST_IMAGES + "bad-mime.jpg"
+    oversized = _POST_IMAGES + "oversized.png"
+    oversized_hd = _POST_IMAGES + "oversized-h1440.png"
+    unknown_size = _CDN + "published/unknown-size.png"
     bad_mime_hd = _POST_IMAGES + "bad-mime-h1440.jpg"
     redirects = _CDN + "published/redirect.png"
     timeout = _CDN + "published/timeout.png"
     static = _CDN + "published/illustration.png?v=2"
     extra = [_POST_IMAGES + f"extra{i}.png" for i in range(6)]
     unsafe = "https://web.hycdn.cn@untrusted.test/image.png"
-    sources = [portrait, raw, existing_rendition, bad_mime, redirects, timeout, static, *extra]
-    page = type_validate_python(
-        ArkChannelPage,
-        {
-            "hasMore": False,
-            "posts": [{"assets": [{"type": "image", "url": url} for url in sources]}],
-        },
-    )
+    sources = [portrait, raw, existing_rendition, bad_mime, redirects, timeout, static, oversized, unknown_size, *extra]
     streams = []
     probes = []
     active = peak = 0
@@ -302,6 +262,9 @@ async def test_channel_image_links_probe_official_urls_without_credentials_or_do
         bad_mime_hd: (404, "image/jpeg"),
         redirects: (302, "image/png"),
         static: (206, "image/png"),
+        oversized: (206, "image/png"),
+        oversized_hd: (206, "image/png"),
+        unknown_size: (206, "image/png"),
         **dict.fromkeys(extra, (206, "image/png")),
     }
 
@@ -321,12 +284,15 @@ async def test_channel_image_links_probe_official_urls_without_credentials_or_do
                 raise httpx.ReadTimeout("wire error with private URL", request=request)
             status, content_type = responses[url]
             stream = _UnreadImageBody()
+            size = {oversized: "5000001", oversized_hd: "5000000", unknown_size: "*"}.get(url, "1000")
             streams.append(stream)
             return httpx.Response(
                 status,
                 stream=stream,
                 headers={
                     "Content-Type": content_type,
+                    "Content-Range": f"bytes 0-0/{size}",
+                    "Content-Length": size if status == 200 else "1",
                     "Location": "https://untrusted.test/image.png",
                     "Set-Cookie": "probe=private",
                 },
@@ -337,22 +303,11 @@ async def test_channel_image_links_probe_official_urls_without_credentials_or_do
     client_type = httpx.AsyncClient
     transport = httpx.MockTransport(dispatch)
     mocker.patch.object(httpx, "AsyncClient", side_effect=lambda **kwargs: client_type(transport=transport, **kwargs))
-    illustrations = (*page.posts[0].illustrations, ArkChannelIllustration(unsafe, unsafe, None))
-    links = await get_ark_channel_image_links(illustrations)
+    images = await resolve_ark_channel_illustrations([*sources, unsafe])
 
-    assert [(link.url, link.original) for link in links] == [
-        (portrait_hd, False),
-        (raw, True),
-        (rendition_hd, False),
-        (None, False),
-        (None, False),
-        (None, False),
-        (static, True),
-        *((url, True) for url in extra),
-        (None, False),
-    ]
+    assert images == [portrait_hd, raw, rendition_hd, None, None, None, static, oversized_hd, None, *extra, None]
     assert sorted(probes) == sorted(
-        [*(url for url in sources if url != existing_rendition), portrait_hd, bad_mime_hd, rendition_hd]
+        [*(url for url in sources if url != existing_rendition), portrait_hd, bad_mime_hd, rendition_hd, oversized_hd]
     )
     assert probes.index(portrait) < probes.index(portrait_hd)
     assert 1 < peak < len(sources)

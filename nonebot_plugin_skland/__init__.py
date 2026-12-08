@@ -21,14 +21,15 @@ require("nonebot_plugin_waiter")
 
 from nonebot_plugin_user import UserSession
 from nonebot_plugin_orm import async_scoped_session
+from nonebot_plugin_argot import ArgotEvent, on_argot
 from nonebot_plugin_alconna import At, Match, MsgId, Arparma, MsgTarget
 from nonebot_plugin_alconna.builtins.extensions import ReplyRecordExtension
 
 from . import hook as hook
 from .config import Config
-from .matcher import skland
 from . import tasks as tasks  # noqa: F401
 from .extras import extra_data
+from .matcher import CHANNEL_ILLUSTRATIONS_ARGOT, skland
 
 __plugin_meta__ = PluginMetadata(
     name="森空岛",
@@ -222,10 +223,16 @@ async def _(user_session: UserSession, session: async_scoped_session, bot: Bot, 
         page_index=result.query("channel.page.page_index"),
         show_all=result.find("channel.all"),
         post_index=result.query("channel.index.post_index"),
-        original=result.find("channel.original"),
         favored=result.find("channel.favored"),
         role_index=result.query("channel.role.role_index"),
     )
+
+
+@on_argot(CHANNEL_ILLUSTRATIONS_ARGOT)
+async def _(event: ArgotEvent):
+    from .commands.channel import send_channel_illustrations
+
+    await send_channel_illustrations(event)
 
 
 @skland.assign("gacha")

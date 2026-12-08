@@ -43,15 +43,14 @@ async def test_channel_uses_selected_accounts_token_after_releasing_session(
         messages = []
         reactions = mocker.patch.object(channel, "send_reaction")
 
-        async def load(*, uid, access_token, page_index, favored, post_index, include_emojis):
+        async def load(*, uid, access_token, page_index, favored, post_index):
             assert not session.in_transaction()
-            assert (uid, access_token, page_index, favored, post_index, include_emojis) == (
+            assert (uid, access_token, page_index, favored, post_index) == (
                 "uid-2",
                 "test-token-2",
                 source_page,
                 True,
                 item_index,
-                True,
             )
             page = type_validate_python(
                 ArkChannelPage, {"posts": [{"id": "1", "type": "text", "content": "动态"}], "hasMore": False}
@@ -155,7 +154,6 @@ async def test_channel_rejects_unavailable_pages_without_sending_an_image(
         ({"show_all": True, "post_index": 1}, "只能选一个"),
         ({"page_index": 1, "post_index": 1}, "只能选一个"),
         ({"post_index": 0}, "编号必须从 1 开始"),
-        ({"original": True}, "请同时用 -i"),
     ],
 )
 async def test_channel_rejects_invalid_options_before_auth(app, mocker, options, expected):
@@ -177,74 +175,155 @@ async def test_channel_rejects_invalid_options_before_auth(app, mocker, options,
     select_role.assert_not_awaited()
 
 
-@pytest.mark.parametrize("with_illustrations", [True, False])
-async def test_channel_originals_send_only_illustration_links(app, mocker, with_illustrations):
+@pytest.mark.parametrize(
+    ("detail_sheets", "case"), [(1, "images"), (17, "images"), (1, "empty"), (1, "unavailable"), (1, "other-reply")]
+)
+async def test_channel_detail_argot_sends_the_quoted_posts_illustrations(
+    app, mocker, monkeypatch, tmp_path, detail_sheets, case
+):
+    from nonebot import get_adapter
+    from nonebot_plugin_user import params
+    from nonebot_plugin_user.models import User
     from nonebot.compat import type_validate_python
-    from nonebot_plugin_alconna import Image, UniMessage
+    from nonebot_plugin_argot.matcher import argot_cmd
+    from nonebot_plugin_argot import extension, data_source
+    from nonebot.adapters.onebot.v11.event import Reply, Sender
+    from nonebot.adapters.onebot.v11 import Bot, Adapter, Message, MessageSegment, PrivateMessageEvent
 
+    from nonebot_plugin_skland.matcher import skland
     from nonebot_plugin_skland.commands import channel
     from nonebot_plugin_skland.schemas.arknights.channel import ArkChannelPage, ArkChannelEmojis
 
-    base = "https://web.hycdn.cn/arknights/communication-channel/post-image/v1/"
-    assets = [{"type": "image", "url": f"{base}{name}.png"} for name in ("a", "b")] if with_illustrations else []
+    base = "https://web.hycdn.cn/arknights/communication_channel/post-image/v1/"
+    first, second = f"{base}a.png", f"{base}b.png"
+    hd = f"{base}b-h1440.png"
+    sources = [] if case == "empty" else [first, second]
+    art = [{"type": "image", "url": url} for url in sources]
     page = type_validate_python(
         ArkChannelPage,
-        {"posts": [{"id": "3", "type": "pic", "coverUrl": f"{base}cover.png", "assets": assets}], "hasMore": False},
+        {
+            "hasMore": False,
+            "posts": [
+                {
+                    "type": "pic",
+                    "coverUrl": f"{base}cover.png",
+                    "assets": [*art, {"type": "audio", "coverUrl": f"{base}audio.png"}],
+                }
+            ],
+        },
     )
     mocker.patch.object(
         channel, "check_user_character", return_value=(mocker.Mock(access_token="token"), mocker.Mock(uid="owned-uid"))
     )
     load = mocker.patch.object(channel, "get_ark_channel", return_value=(page, ArkChannelEmojis(emojis={}), 2))
-    download = mocker.patch.object(
-        channel,
-        "get_ark_channel_image_links",
-        return_value=(
-            mocker.Mock(url=f"{base}a.png", original=True),
-            mocker.Mock(url=f"{base}b-h1440.png", original=False),
-        ),
-    )
-    render = mocker.patch.object(channel, "render_ark_channel")
+    resolved = [None, None] if case == "unavailable" else [first, hd]
+    resolve = mocker.patch.object(channel, "resolve_ark_channel_illustrations", return_value=resolved)
+    sheets = [f"detail-{index}".encode() for index in range(1, detail_sheets + 1)]
+    mocker.patch.object(channel, "render_ark_channel", return_value=sheets)
     mocker.patch.object(channel, "send_reaction")
-    messages = []
+    mocker.patch.object(params, "get_user", return_value=User(id=901, name="channel-test"))
+    mocker.patch.object(extension, "argot_data", [])
+    cache = tmp_path / "argot.json"
+    cache.write_text("[]", encoding="utf-8")
+    mocker.patch.object(data_source, "JSON_FILE", cache)
 
-    async def send(message, **kwargs):
-        messages.append(message)
+    def private_message(message_id: int, text: str, reply: Reply | None = None) -> PrivateMessageEvent:
+        return PrivateMessageEvent(
+            time=0,
+            self_id=12345,
+            post_type="message",
+            message_type="private",
+            sub_type="friend",
+            message_id=message_id,
+            user_id=901,
+            message=Message(text),
+            original_message=Message(text),
+            raw_message=text,
+            font=0,
+            sender=Sender(user_id=901),
+            reply=reply,
+        )
 
-    mocker.patch.object(UniMessage, "send", new=send)
-    await channel.channel_handler(
-        mocker.Mock(user_id=901),
-        mocker.Mock(rollback=mocker.AsyncMock()),
-        mocker.Mock(self_id="bot"),
-        post_index=3,
-        original=True,
+    command = private_message(149, "/skland channel -i 3")
+    message_id = 987 if case == "other-reply" else (102 if detail_sheets > 1 else 101)
+    reply = Reply(
+        time=0,
+        message_id=message_id,
+        real_id=message_id,
+        message_type="private",
+        sender=Sender(user_id=12345),
+        message=Message(MessageSegment.image("detail.png")),
     )
+    event = private_message(150, "/原图" if detail_sheets > 1 else "原图", reply)
+    feedback = {
+        "empty": "这条动态没有插图",
+        "unavailable": "有 2 张插图暂时无法发送",
+        "other-reply": "该暗语不存在或已过期",
+    }
+    recipient = {"message_type": "private", "user_id": 901}
+    try:
+        async with app.test_matcher([skland, argot_cmd]) as ctx:
+            bot = ctx.create_bot(base=Bot, adapter=get_adapter(Adapter), self_id="12345")
+            # Run the real adapter send path so Argot is persisted by the outgoing API hook.
+            monkeypatch.setattr(type(bot), "send", Bot.send)
+            ctx.receive_event(bot, command)
+            if detail_sheets == 1:
+                ctx.should_call_api(
+                    "send_msg",
+                    {**recipient, "message": MessageSegment.reply(149) + MessageSegment.image(sheets[0])},
+                    result={"message_id": 101},
+                )
+            else:
+                for index, (start, end) in enumerate(((0, 16), (16, 17)), 101):
+                    nodes = Message(
+                        [
+                            MessageSegment.node_custom(
+                                12345,
+                                f"罗德岛动态频道 · 动态 #3 {i + 1}/17",
+                                Message(MessageSegment.image(sheets[i])),
+                            )
+                            for i in range(start, end)
+                        ]
+                    )
+                    ctx.should_call_api(
+                        "send_private_forward_msg", {"user_id": 901, "messages": nodes}, result={"message_id": index}
+                    )
 
-    assert not load.await_args.kwargs["include_emojis"]
-    assert len(messages) == 1
-    assert not messages[0][Image]
-    text = messages[0].extract_plain_text()
-    if with_illustrations:
-        assert f"1. 原图\n{base}a.png" in text
-        assert f"2. 官方高清图（原图不可用）\n{base}b-h1440.png" in text
-        assert "cover.png" not in text
-        assert len(download.await_args.args[0]) == 2
+            ctx.receive_event(bot, event)
+            if case == "images":
+                replies = [Message(MessageSegment.image(url)) for url in (first, hd)]
+            elif case == "other-reply":
+                replies = [MessageSegment.reply(message_id) + MessageSegment.text(feedback[case])]
+            else:
+                replies = [Message(feedback[case])]
+            for index, message in enumerate(replies, 200):
+                ctx.should_call_api("send_msg", {**recipient, "message": message}, result={"message_id": index})
+    finally:
+        argot_cmd.command().shortcut("原图", delete=True)
+
+    load.assert_awaited_once()
+    if case in ("empty", "other-reply"):
+        resolve.assert_not_awaited()
     else:
-        assert "没有可获取的插图" in text
-        download.assert_not_awaited()
-    render.assert_not_awaited()
+        resolve.assert_awaited_once_with(sources)
 
 
 @pytest.mark.parametrize(
-    ("all_option", "index_option", "original_option"), [("-a", "-i", "-o"), ("--all", "--index", "--original")]
+    ("all_option", "index_option", "removed_option"),
+    [
+        ("-a", "-i", "-o"),
+        ("--all", "--index", "--original"),
+    ],
 )
-def test_channel_public_options_parse(app, all_option, index_option, original_option):
+def test_channel_public_options_parse(app, all_option, index_option, removed_option):
     from nonebot_plugin_skland.matcher import skland_command
 
     all_posts = skland_command.parse(f"/skland channel -f {all_option}")
     assert all_posts.matched
     assert all_posts.find("channel.all")
     assert all_posts.find("channel.favored")
-    detail = skland_command.parse(f"/skland channel {index_option} 5 {original_option}")
+    detail_command = f"/skland channel {index_option} 5"
+    detail = skland_command.parse(detail_command)
     assert detail.matched
     assert detail.query("channel.index.post_index") == 5
-    assert detail.find("channel.original")
+    assert not skland_command.parse(f"{detail_command} {removed_option}").matched

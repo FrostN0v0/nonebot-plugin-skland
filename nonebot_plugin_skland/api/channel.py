@@ -3,7 +3,6 @@
 import re
 import asyncio
 from typing import Any
-from dataclasses import dataclass
 from collections.abc import Sequence
 
 import httpx
@@ -12,11 +11,13 @@ from nonebot.compat import type_validate_python
 
 from .login import SklandLoginAPI
 from ..exception import LoginException, RequestException
-from ..schemas.arknights.channel import ArkChannelPage, ArkChannelEmojis, ArkChannelIllustration
+from ..schemas.arknights.channel import ArkChannelPage, ArkChannelEmojis, channel_illustration_candidates
 
 _CHANNEL_URL = "https://ak-webview.hypergryph.com/sub-server/communication-channel/api/"
 _PAGE_SIZE = 8
 _IMAGE_PROBE_CONCURRENCY = 4
+# Bot adapters may fetch a remote image in full; bound it before handing off the URL.
+_IMAGE_SEND_MAX_BYTES = 5_000_000
 _IMAGE_MIME = re.compile(r"image/[a-z0-9][a-z0-9!#$&^_.+-]*")
 
 
@@ -106,7 +107,6 @@ async def get_ark_channel(
     page_index: int | None = 1,
     favored: bool = False,
     post_index: int | None = None,
-    include_emojis: bool = True,
 ) -> tuple[ArkChannelPage, ArkChannelEmojis, int] | None:
     """Read a page, the complete list, or one 1-based post; return its zero-based offset."""
     if page_index is not None and page_index < 1:
@@ -125,7 +125,7 @@ async def get_ark_channel(
             if result is None:
                 return None
             page, offset = result
-            if not include_emojis or not page.posts:
+            if not page.posts:
                 return page, ArkChannelEmojis(), offset
             response = await client.get("emojis")
             emojis = type_validate_python(ArkChannelEmojis, _channel_data(response, "频道表情"))
@@ -136,40 +136,42 @@ async def get_ark_channel(
         raise RequestException("频道数据格式错误") from None
 
 
-@dataclass(frozen=True, slots=True)
-class ArkChannelImageLink:
-    url: str | None
-    original: bool
-
-
-async def _is_available_image(client: httpx.AsyncClient, url: str) -> bool:
+async def _can_send_image(client: httpx.AsyncClient, url: str) -> bool:
     # A bare request never merges the client's cookie jar, even if the CDN sets cookies.
     request = httpx.Request("GET", url, headers={"Range": "bytes=0-0"})
     try:
         response = await client.send(request, stream=True)
         try:
             content_type = response.headers.get("content-type", "").partition(";")[0].strip().lower()
-            return response.status_code in (200, 206) and bool(_IMAGE_MIME.fullmatch(content_type))
+            if response.status_code not in (200, 206) or not _IMAGE_MIME.fullmatch(content_type):
+                return False
+            length = (
+                response.headers.get("content-range", "").partition("/")[2]
+                if response.status_code == 206
+                else response.headers.get("content-length", "")
+            )
+            return (
+                length.isascii()
+                and length.isdecimal()
+                and len(length) < 10
+                and 0 < int(length) <= _IMAGE_SEND_MAX_BYTES
+            )
         finally:
             await response.aclose()
     except httpx.RequestError:
         return False
 
 
-async def get_ark_channel_image_links(
-    illustrations: Sequence[ArkChannelIllustration],
-) -> list[ArkChannelImageLink]:
-    """Return one accessible source or official HD rendition per illustration, in input order."""
-    if not illustrations:
-        return []
+async def resolve_ark_channel_illustrations(sources: Sequence[str]) -> list[str | None]:
+    """Resolve a sendable original or official HD rendition for each cached source, in order."""
     limit = asyncio.Semaphore(_IMAGE_PROBE_CONCURRENCY)
     async with httpx.AsyncClient(follow_redirects=False, trust_env=False, timeout=10) as client:
 
-        async def resolve(illustration: ArkChannelIllustration) -> ArkChannelImageLink:
+        async def resolve(source: str) -> str | None:
             async with limit:
-                for url, original in illustration.download_candidates():
-                    if await _is_available_image(client, url):
-                        return ArkChannelImageLink(url, original)
-            return ArkChannelImageLink(None, False)
+                for url in channel_illustration_candidates(source):
+                    if await _can_send_image(client, url):
+                        return url
+            return None
 
-        return await asyncio.gather(*(resolve(illustration) for illustration in illustrations))
+        return await asyncio.gather(*(resolve(source) for source in sources))

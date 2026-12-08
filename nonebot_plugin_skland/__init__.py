@@ -208,6 +208,26 @@ async def _(
     )
 
 
+@skland.assign("channel")
+async def _(user_session: UserSession, session: async_scoped_session, bot: Bot, result: Arparma):
+    """查看罗德岛动态频道。"""
+    from .commands.channel import channel_handler
+
+    if result.find("target"):
+        await skland.finish("动态频道仅支持查询本人的方舟角色")
+    await channel_handler(
+        user_session,
+        session,
+        bot,
+        page_index=result.query("channel.page.page_index"),
+        show_all=result.find("channel.all"),
+        post_index=result.query("channel.index.post_index"),
+        original=result.find("channel.original"),
+        favored=result.find("channel.favored"),
+        role_index=result.query("channel.role.role_index"),
+    )
+
+
 @skland.assign("gacha")
 async def _(
     user_session: UserSession,

@@ -6,6 +6,7 @@ from .config import RES_DIR, TEMPLATES_DIR, config
 from .image_cache import wait_for_page_resources
 from .compact import open_html_page, template_to_html
 from .schemas.arknights.garrison import GarrisonView
+from .schemas.arknights.channel import ArkChannelView
 from .utils.background import BackgroundImage, background_to_uri
 from .image_cache import cached_template_to_pic as template_to_pic
 from .schemas import (
@@ -318,6 +319,38 @@ async def render_garrison_history(props: GarrisonView, *, show_all: bool = False
             )
         )
     return images
+
+
+ARK_CHANNEL_PAGE_WIDTH = 760
+ARK_CHANNEL_PAGE_HEIGHT = 1600
+
+
+async def render_ark_channel(view: ArkChannelView) -> list[bytes]:
+    html = await template_to_html(
+        template_path=str(TEMPLATES_DIR),
+        template_name="ark_channel.html.jinja2",
+        view=view,
+    )
+    base_url = TEMPLATES_DIR.as_uri()
+    timeout = config.render_timeout
+    async with open_html_page(
+        html,
+        template_path=base_url,
+        wait_until="load",
+        device_scale_factor=1.5,
+        before_load=lambda page: page.set_default_timeout(timeout),
+        viewport={"width": ARK_CHANNEL_PAGE_WIDTH, "height": ARK_CHANNEL_PAGE_HEIGHT},
+        base_url=base_url,
+    ) as page:
+        await wait_for_page_resources(page, timeout)
+        count = await page.evaluate("maxHeight => window.paginateArkChannel(maxHeight)", ARK_CHANNEL_PAGE_HEIGHT)
+        sheet = page.locator("#ark-channel-pages > .ark-channel-page")
+        images = []
+        for index in range(count):
+            await page.evaluate("index => window.showArkChannelPage(index)", index)
+            await wait_for_page_resources(page, timeout)
+            images.append(await sheet.screenshot(type="jpeg", quality=90, timeout=timeout))
+        return images
 
 
 async def render_ef_war_echoes(props: WarEchoesView) -> bytes:

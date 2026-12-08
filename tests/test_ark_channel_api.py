@@ -1,0 +1,359 @@
+import json
+import asyncio
+
+import httpx
+import pytest
+
+_CDN = "https://web.hycdn.cn/arknights/communication_channel/"
+_POST_IMAGES = _CDN + "post-image/v1/"
+
+
+def _envelope(data):
+    return httpx.Response(200, json={"code": 0, "data": data})
+
+
+@pytest.fixture
+def channel_api(app, mocker):
+    from nonebot_plugin_skland.api import get_ark_channel
+
+    client_type = httpx.AsyncClient
+
+    def install(respond, *, grant_error=False):
+        exchanges = []
+
+        def dispatch(request: httpx.Request):
+            host, path = request.url.host, request.url.path
+            if host == "as.hypergryph.com" and path == "/user/oauth2/v2/grant":
+                exchanges.append("grant")
+                assert request.method == "POST"
+                assert "Authorization" not in request.headers
+                assert json.loads(request.content) == {
+                    "appCode": "be36d44aa36bfb5b",
+                    "token": "account-secret",
+                    "type": 1,
+                }
+                if grant_error:
+                    return httpx.Response(200, json={"status": 1, "msg": "account-secret rejected"})
+                return httpx.Response(200, json={"status": 0, "data": {"token": "web-secret"}})
+            if host == "binding-api-account-prod.hypergryph.com" and path == "/account/binding/v1/u8_token_by_uid":
+                exchanges.append("role")
+                assert request.method == "POST"
+                assert "Authorization" not in request.headers
+                assert json.loads(request.content) == {"uid": "selected-uid", "token": "web-secret"}
+                return httpx.Response(200, json={"status": 0, "data": {"token": "u8-secret"}})
+            assert host == "ak-webview.hypergryph.com"
+            endpoint = path.removeprefix("/sub-server/communication-channel/api/")
+            if endpoint == "auth/token":
+                exchanges.append("channel")
+                assert request.method == "POST"
+                assert "Authorization" not in request.headers
+                assert json.loads(request.content) == {"token": "u8-secret"}
+                return _envelope({"accessToken": "channel-secret"})
+            assert request.method == "GET"
+            assert endpoint in ("posts", "emojis")
+            assert request.headers["Authorization"] == "Bearer channel-secret"
+            return respond(endpoint, request.url.params)
+
+        transport = httpx.MockTransport(dispatch)
+        mocker.patch.object(
+            httpx, "AsyncClient", side_effect=lambda **kwargs: client_type(transport=transport, **kwargs)
+        )
+        return exchanges
+
+    async def call(**kwargs):
+        return await get_ark_channel(uid="selected-uid", access_token="account-secret", **kwargs)
+
+    return install, call
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("options", "expected_ids", "offset", "expected_cursors"),
+    [
+        ({"page_index": None}, ["first", "second", "third"], 0, [None, "opaque +/=", "after-empty"]),
+        ({"page_index": 1}, ["first"], 0, [None]),
+        ({"page_index": 3}, ["second", "third"], 1, [None, "opaque +/=", "after-empty"]),
+        ({"post_index": 1}, ["first"], 0, [None]),
+        ({"post_index": 2}, ["second"], 1, [None, "opaque +/=", "after-empty"]),
+        ({"post_index": 3}, ["third"], 2, [None, "opaque +/=", "after-empty"]),
+        ({"post_index": 4}, None, None, [None, "opaque +/=", "after-empty"]),
+    ],
+)
+async def test_channel_selects_favorites_across_short_and_empty_pages(
+    channel_api, options, expected_ids, offset, expected_cursors
+):
+    install, call = channel_api
+    cursors = []
+    emoji_gets = []
+    pages = {
+        None: {"posts": [{"id": "first"}], "hasMore": True, "nextCursor": "opaque +/="},
+        "opaque +/=": {"posts": [], "hasMore": True, "nextCursor": "after-empty"},
+        "after-empty": {"posts": [{"id": "second"}, {"id": "third"}], "hasMore": False, "nextCursor": "stale"},
+    }
+
+    def respond(endpoint, params):
+        if endpoint == "emojis":
+            assert cursors == expected_cursors
+            emoji_gets.append(endpoint)
+            return _envelope({"emojis": {"smile": _CDN + "emojis/v1/smile.png"}})
+        assert params["category"] == "favorites"
+        cursor = params.get("cursor")
+        cursors.append(cursor)
+        return _envelope(pages[cursor])
+
+    exchanges = install(respond)
+    result = await call(favored=True, **options)
+
+    assert exchanges == ["grant", "role", "channel"]
+    assert cursors == expected_cursors
+    if expected_ids is None:
+        assert result is None
+        assert not emoji_gets
+    else:
+        assert result is not None
+        page, emojis, actual_offset = result
+        assert [post.id for post in page.posts] == expected_ids
+        assert actual_offset == offset
+        assert emoji_gets == ["emojis"]
+        assert "smile" in emojis.emojis
+        assert page.hasMore is (options.get("page_index") == 1)
+
+
+@pytest.mark.asyncio
+async def test_channel_stops_on_final_page_even_when_a_cursor_is_present(channel_api):
+    install, call = channel_api
+    cursors = []
+
+    def respond(endpoint, params):
+        assert endpoint == "posts"
+        assert params["category"] == "all"
+        cursors.append(params.get("cursor"))
+        return _envelope({"posts": [], "hasMore": False, "nextCursor": "stale"})
+
+    install(respond)
+    assert await call(page_index=2) is None
+    assert cursors == [None]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("page_index", [1, None])
+async def test_channel_empty_list_does_not_fetch_emojis(channel_api, page_index):
+    install, call = channel_api
+
+    def respond(endpoint, params):
+        assert endpoint == "posts"
+        assert params["category"] == "all"
+        return _envelope({"posts": [], "hasMore": False})
+
+    install(respond)
+    result = await call(page_index=page_index)
+
+    assert result is not None
+    page, emojis, offset = result
+    assert not page.posts
+    assert not emojis.emojis
+    assert offset == 0
+
+
+@pytest.mark.asyncio
+async def test_channel_original_request_reads_only_post_assets(channel_api):
+    install, call = channel_api
+    urls = [_POST_IMAGES + filename for filename in ("portrait.jpg", "landscape.png")]
+
+    def respond(endpoint, _):
+        assert endpoint == "posts"
+        return _envelope(
+            {
+                "posts": [
+                    {
+                        "coverUrl": _POST_IMAGES + "cover.png",
+                        "author": {"avatar": _CDN + "character-avatar/v1/amiya.png"},
+                        "assets": [
+                            {"type": "image", "url": urls[0]},
+                            {"type": "audio", "coverUrl": _POST_IMAGES + "music.png"},
+                            {"type": "image", "url": urls[1]},
+                        ],
+                    }
+                ],
+                "hasMore": False,
+            }
+        )
+
+    install(respond)
+    result = await call(post_index=1, include_emojis=False)
+
+    assert result is not None
+    page, emojis, _ = result
+    assert not emojis.emojis
+    assert [image.source_url for image in page.posts[0].illustrations] == urls
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("next_page", [{"posts": []}, {"posts": [], "hasMore": "false"}])
+async def test_channel_does_not_publish_incomplete_all_result(channel_api, next_page):
+    from nonebot_plugin_skland.exception import RequestException
+
+    install, call = channel_api
+
+    def respond(endpoint, params):
+        assert endpoint == "posts"
+        if params.get("cursor") is None:
+            return _envelope({"posts": [{"id": "incomplete"}], "hasMore": True, "nextCursor": "second"})
+        return _envelope(next_page)
+
+    install(respond)
+    with pytest.raises(RequestException, match="频道数据格式错误"):
+        await call(page_index=None)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("invalid_cursor", [None, "repeated"])
+@pytest.mark.parametrize("options", [{"page_index": None}, {"page_index": 3}, {"post_index": 3}])
+async def test_channel_rejects_missing_and_cyclic_cursors(channel_api, invalid_cursor, options):
+    from nonebot_plugin_skland.exception import RequestException
+
+    install, call = channel_api
+    cursors = []
+
+    def respond(endpoint, params):
+        assert endpoint == "posts"
+        cursors.append(params.get("cursor"))
+        return _envelope({"posts": [{"id": "partial"}], "hasMore": True, "nextCursor": invalid_cursor})
+
+    install(respond)
+    with pytest.raises(RequestException, match="分页游标未推进"):
+        await call(**options)
+    assert cursors == ([None] if invalid_cursor is None else [None, "repeated"])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure", ["redirect", "unauthorized", "invalid-json", "invalid-model", "grant"])
+async def test_channel_read_errors_never_include_credentials(channel_api, failure):
+    from nonebot_plugin_skland.exception import LoginException, RequestException
+
+    install, call = channel_api
+
+    def respond(endpoint, _):
+        assert endpoint == "posts"
+        assert failure != "grant"
+        if failure == "redirect":
+            return httpx.Response(302, headers={"Location": "https://example.com/?token=channel-secret"})
+        if failure == "unauthorized":
+            return httpx.Response(401, json={"code": 1001, "msg": "channel-secret rejected"})
+        if failure == "invalid-json":
+            return httpx.Response(200, text="channel-secret")
+        return _envelope({"posts": "channel-secret", "hasMore": False})
+
+    install(respond, grant_error=failure == "grant")
+    expected = LoginException if failure in ("grant", "unauthorized") else RequestException
+    with pytest.raises(expected) as error:
+        await call()
+    assert "secret" not in str(error.value)
+    assert "example.com" not in str(error.value)
+
+
+class _UnreadImageBody(httpx.AsyncByteStream):
+    def __init__(self):
+        self.closed = False
+
+    def __aiter__(self):
+        pytest.fail("Image availability probes must not read response bodies")
+
+    async def aclose(self):
+        self.closed = True
+
+
+@pytest.mark.asyncio
+async def test_channel_image_links_probe_official_urls_without_credentials_or_download(app, mocker):
+    from nonebot.compat import type_validate_python
+
+    from nonebot_plugin_skland.api import get_ark_channel_image_links
+    from nonebot_plugin_skland.schemas import ArkChannelPage, ArkChannelIllustration
+
+    raw = _POST_IMAGES + "raw.jpeg"
+    portrait = _POST_IMAGES + "portrait.png"
+    portrait_hd = _POST_IMAGES + "portrait-h1440.png"
+    existing_rendition = _POST_IMAGES + "render-w800.png"
+    rendition_hd = _POST_IMAGES + "render-h1440.png"
+    bad_mime = _POST_IMAGES + "bad-mime.jpg"
+    bad_mime_hd = _POST_IMAGES + "bad-mime-h1440.jpg"
+    redirects = _CDN + "published/redirect.png"
+    timeout = _CDN + "published/timeout.png"
+    static = _CDN + "published/illustration.png?v=2"
+    extra = [_POST_IMAGES + f"extra{i}.png" for i in range(6)]
+    unsafe = "https://web.hycdn.cn@untrusted.test/image.png"
+    sources = [portrait, raw, existing_rendition, bad_mime, redirects, timeout, static, *extra]
+    page = type_validate_python(
+        ArkChannelPage,
+        {
+            "hasMore": False,
+            "posts": [{"assets": [{"type": "image", "url": url} for url in sources]}],
+        },
+    )
+    streams = []
+    probes = []
+    active = peak = 0
+    responses = {
+        portrait: (403, "image/png"),
+        portrait_hd: (206, "image/png"),
+        raw: (200, "Image/JPEG; charset=binary"),
+        rendition_hd: (206, "image/png"),
+        bad_mime: (206, "text/html"),
+        bad_mime_hd: (404, "image/jpeg"),
+        redirects: (302, "image/png"),
+        static: (206, "image/png"),
+        **dict.fromkeys(extra, (206, "image/png")),
+    }
+
+    async def dispatch(request: httpx.Request):
+        nonlocal active, peak
+        assert request.url.host == "web.hycdn.cn"
+        assert request.method == "GET"
+        assert request.headers["Range"] == "bytes=0-0"
+        assert not {"authorization", "cookie", "proxy-authorization", "referer"}.intersection(request.headers)
+        url = str(request.url)
+        probes.append(url)
+        active += 1
+        peak = max(peak, active)
+        try:
+            await asyncio.sleep(0)
+            if url == timeout:
+                raise httpx.ReadTimeout("wire error with private URL", request=request)
+            status, content_type = responses[url]
+            stream = _UnreadImageBody()
+            streams.append(stream)
+            return httpx.Response(
+                status,
+                stream=stream,
+                headers={
+                    "Content-Type": content_type,
+                    "Location": "https://untrusted.test/image.png",
+                    "Set-Cookie": "probe=private",
+                },
+            )
+        finally:
+            active -= 1
+
+    client_type = httpx.AsyncClient
+    transport = httpx.MockTransport(dispatch)
+    mocker.patch.object(httpx, "AsyncClient", side_effect=lambda **kwargs: client_type(transport=transport, **kwargs))
+    illustrations = (*page.posts[0].illustrations, ArkChannelIllustration(unsafe, unsafe, None))
+    links = await get_ark_channel_image_links(illustrations)
+
+    assert [(link.url, link.original) for link in links] == [
+        (portrait_hd, False),
+        (raw, True),
+        (rendition_hd, False),
+        (None, False),
+        (None, False),
+        (None, False),
+        (static, True),
+        *((url, True) for url in extra),
+        (None, False),
+    ]
+    assert sorted(probes) == sorted(
+        [*(url for url in sources if url != existing_rendition), portrait_hd, bad_mime_hd, rendition_hd]
+    )
+    assert probes.index(portrait) < probes.index(portrait_hd)
+    assert 1 < peak < len(sources)
+    assert all(stream.closed for stream in streams)

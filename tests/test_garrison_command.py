@@ -171,7 +171,6 @@ async def test_selected_account_refresh_is_saved_before_render_or_send(garrison_
             raise RuntimeError("发送失败")
         case.messages.append(message)
 
-    nodes = mocker.patch.object(case.command, "CustomNode", wraps=case.command.CustomNode)
     mocker.patch.object(case.command, "render_garrison_history", new=render)
     mocker.patch.object(UniMessage, "send", new=send)
     args = (case.user_session, case.session, Match(0, available=False), mocker.Mock(self_id="bot"))
@@ -183,7 +182,10 @@ async def test_selected_account_refresh_is_saved_before_render_or_send(garrison_
         await case.command.garrison_handler(*args, role_index=2, show_all=True)
         assert case.reactions[-1] == "done"
         if platform == "QQClient":
-            assert [call.args[2][Image][0].raw for call in nodes.call_args_list] == [b"first-page", b"second-page"]
+            from nonebot_plugin_alconna import Reference
+
+            nodes = case.messages[0][Reference][0].children
+            assert [node.content[Image][0].raw for node in nodes] == [b"first-page", b"second-page"]
         else:
             assert [message[Image][0].raw for message in case.messages] == [b"first-page", b"second-page"]
     refresh.assert_awaited_once_with("selected-cred")

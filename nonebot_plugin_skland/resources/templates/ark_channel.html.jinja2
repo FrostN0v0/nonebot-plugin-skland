@@ -1,0 +1,104 @@
+{% autoescape true %}
+{% set assets = 'https://web.hycdn.cn/arknights/webview/m114Lb9F2RNzXrZy/communication_channel/assets/imgs/' %}
+{% set labels = {'pic': 'Pic.', 'text': 'Text.', 'music': 'Music.'} %}
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8" />
+    <title>罗德岛动态频道</title>
+    <style>{% include "index.css" %}</style>
+</head>
+<body>
+<div id="ark-channel-pages"></div>
+<template id="ark-channel-page-template">
+<section class="ark-channel-page{% if view.detail %} ark-channel-detail{% endif %}">
+    <img class="ark-channel-horizon" data-src="{{ assets }}static-1080p.9a814b.png" alt="" />
+    <header class="ark-channel-header">
+        <div class="ark-channel-brand">
+            <img data-src="{{ assets }}logo.5ef711.png" alt="" />
+            <div class="ark-channel-wordmark">
+                <span>Rhodes Island<br />Communication Channel.</span>
+                <h1>罗德岛动态频道</h1>
+            </div>
+        </div>
+        <ul class="ark-channel-categories" aria-label="动态分类">
+            <li{% if not view.favored %} aria-current="true"{% endif %}><img data-src="{{ assets }}category-all.09c23b.png" alt="" />全部</li>
+            <li{% if view.favored %} aria-current="true"{% endif %}><img data-src="{{ assets }}category-favorites.c3f6c5.png" alt="" />我的赞</li>
+        </ul>
+    </header>
+    <div class="ark-channel-page-meta">
+        {% if view.detail %}
+        <strong>动态详情 #{{ view.posts[0].index }}</strong>
+        {% elif view.page_index is none %}
+        <strong>完整列表</strong>
+        <span>共 {{ view.posts | length }} 条</span>
+        {% else %}
+        <strong>第 {{ view.page_index }} 页</strong>
+        <span>本页 {{ view.posts | length }} 条 · {{ '还有更多' if view.has_more else '已到末页' }}</span>
+        {% endif %}
+        <span class="ark-channel-sheet-number" hidden></span>
+    </div>
+    <main class="ark-channel-feed"></main>
+</section>
+</template>
+<template id="ark-channel-source">
+        {% for post in view.posts %}
+        {% set gallery = view.detail and post.illustrations %}
+        {% set cover = post.cover_url if not gallery else none %}
+        <article class="ark-channel-card" data-post-index="{{ post.index }}">
+            <header class="ark-channel-card-bar">
+                <span>{{ labels[post.kind] }}</span>
+                <span class="ark-channel-card-badges">
+                    {% if post.is_new %}<span class="ark-channel-new">新</span>{% endif %}
+                    <span class="ark-channel-card-index">#{{ post.index }}</span>
+                    <span class="ark-channel-continuation" hidden>续</span>
+                </span>
+            </header>
+            <div class="ark-channel-visual{% if gallery %} ark-channel-visual-gallery{% elif cover %} ark-channel-visual-image{% elif post.kind == 'music' %} ark-channel-visual-music{% endif %}">
+                {% if not gallery %}
+                <div class="ark-channel-art"{% if cover %} style="--ark-channel-ratio: {{ post.cover_aspect_ratio }}"{% endif %}>
+                    {% if cover %}
+                    <img class="ark-channel-cover" data-src="{{ cover }}" alt="" />
+                    {% else %}
+                    <div class="ark-channel-watermark" aria-hidden="true"><img data-src="{{ assets }}post-cover-logo.fc1f0e.png" alt="" />Rhodes Island</div>
+                    {% endif %}
+                </div>
+                {% endif %}
+                {% if post.author_name or post.avatar_url %}
+                <div class="ark-channel-author">
+                    <img data-src="{{ post.avatar_url or (assets ~ 'avatar_default.77c92a.png') }}" alt="" />
+                    {% if post.author_name %}<span{% if post.author_color %} style="color: {{ post.author_color }}"{% endif %}>{{ post.author_name }}</span>{% endif %}
+                </div>
+                {% endif %}
+            </div>
+            <div class="ark-channel-copy">
+                {% if post.title %}<h2>{{ post.title }}</h2>{% endif %}
+                {% if post.music_title and post.music_title != post.title %}
+                <div class="ark-channel-music"><span aria-hidden="true">♪</span>{{ post.music_title }}</div>
+                {% endif %}
+                {% for block in post.body %}
+                <p{% if block.centered %} class="ark-channel-centered"{% endif %}>{% for part in block.parts %}<span{% if part.color %} style="color: {{ part.color }}"{% endif %}{% if part.bold or part.strike %} class="{{ 'ark-channel-bold' if part.bold else '' }}{{ ' ark-channel-strike' if part.strike else '' }}"{% endif %}>{% if part.emoji_url %}<img class="ark-channel-emoji" data-src="{{ part.emoji_url }}" alt="{{ part.text }}" />{% else %}{{ part.text }}{% endif %}</span>{% else %}<br />{% endfor %}</p>
+                {% endfor %}
+                {% if gallery %}
+                {% for illustration in gallery %}
+                <figure class="ark-channel-illustration"{% if illustration.aspect_ratio is not none %} style="--ark-channel-ratio: {{ illustration.aspect_ratio }}"{% endif %}>
+                    <img data-src="{{ illustration.preview_url }}" alt="插图 {{ loop.index }}" />
+                </figure>
+                {% endfor %}
+                {% endif %}
+                {% if post.likes or post.favorite %}
+                <div class="ark-channel-likes">
+                    <img data-src="{{ assets }}{{ 'like_active.7a5889.png' if post.favorite else 'like_inactive.770702.png' }}" alt="{{ '已点赞' if post.favorite and post.likes else '' }}" />
+                    <span>{{ post.likes | join('、') if post.likes else '已点赞' }}</span>
+                </div>
+                {% endif %}
+            </div>
+        </article>
+        {% else %}
+        <p class="ark-channel-empty">{{ '暂无点赞的动态' if view.favored else '暂无动态' }}</p>
+        {% endfor %}
+</template>
+<script>{% include "ark_channel.js" %}</script>
+</body>
+</html>
+{% endautoescape %}

@@ -12,6 +12,7 @@ from .bind import qrcode_handler as qrcode_handler
 from .gacha import import_handler as import_handler
 from .rogue import rginfo_handler as rginfo_handler
 from .endfield import efcard_handler as efcard_handler
+from .channel import channel_handler as channel_handler
 from .endfield import ef_sign_handler as ef_sign_handler
 from .garrison import garrison_handler as garrison_handler
 from .arksign import arksign_all_handler as arksign_all_handler

@@ -133,6 +133,16 @@ skland_command = Alconna(
         help_text="查询卫戍协议生涯、战绩和单局详情",
     ),
     Subcommand(
+        "channel",
+        _role_option(),
+        Option("-f|--favored", help_text="查看我的赞"),
+        Option("-p|--page", Args["page_index", int], help_text="查看所选列表的指定页，首页为 1"),
+        Option("-a|--all", help_text="查看所选列表的全部可用动态"),
+        Option("-i|--index", Args["post_index", int], help_text="查看所选列表中对应编号的单条动态"),
+        Option("-o|--original", help_text="配合 -i 获取该条动态的插图下载链接"),
+        help_text="查看本人的罗德岛动态频道",
+    ),
+    Subcommand(
         "gacha",
         Args["target?#目标", At | int],
         _role_option(),

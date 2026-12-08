@@ -47,6 +47,7 @@ async def startup():
             shortcut,
             {"command": "skland garrison", "fuzzy": True, "prefix": True, "compact": False},
         )
+    skland.shortcut("动态频道", {"command": "skland channel", "fuzzy": True, "prefix": True, "compact": False})
     skland.shortcut("森空岛角色", {"command": "skland char", "fuzzy": False, "prefix": True})
     skland.shortcut(
         "切换方舟角色",

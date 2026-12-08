@@ -85,7 +85,7 @@ async def channel_handler(
         title = f"{title} · 动态 #{post_index}"
         attachment = Argot(
             CHANNEL_ILLUSTRATIONS_ARGOT,
-            command="原图",
+            command="img",
             expired_at=config.argot_expire,
             extra={"sources": [illustration.source_url for illustration in view.posts[0].illustrations]},
         )

@@ -254,7 +254,7 @@ async def test_channel_detail_argot_sends_the_quoted_posts_illustrations(
         sender=Sender(user_id=12345),
         message=Message(MessageSegment.image("detail.png")),
     )
-    event = private_message(150, "/原图" if detail_sheets > 1 else "原图", reply)
+    event = private_message(150, "/img", reply)
     feedback = {
         "empty": "这条动态没有插图",
         "unavailable": "有 2 张插图暂时无法发送",
@@ -298,8 +298,11 @@ async def test_channel_detail_argot_sends_the_quoted_posts_illustrations(
                 replies = [Message(feedback[case])]
             for index, message in enumerate(replies, 200):
                 ctx.should_call_api("send_msg", {**recipient, "message": message}, result={"message_id": index})
+            if case == "images" and detail_sheets == 1:
+                ctx.receive_event(bot, private_message(151, "原图", reply))
+                ctx.should_not_pass_rule(argot_cmd)
     finally:
-        argot_cmd.command().shortcut("原图", delete=True)
+        argot_cmd.command().shortcut("img", delete=True)
 
     load.assert_awaited_once()
     if case in ("empty", "other-reply"):

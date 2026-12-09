@@ -40,6 +40,12 @@
             <span aria-hidden="true">-/</span>
             <span>Rhodes Island<br />Communication Channel.</span>
         </div>
+        {% if not view.detail %}
+        <ul class="ark-channel-categories" aria-label="动态分类">
+            <li{% if not view.favored %} aria-current="true"{% endif %}><img data-src="{{ assets }}category-all.09c23b.png" alt="" />全部</li>
+            <li{% if view.favored %} aria-current="true"{% endif %}><img data-src="{{ assets }}category-favorites.c3f6c5.png" alt="" />我的赞</li>
+        </ul>
+        {% endif %}
         <div class="ark-channel-page-meta">
             {% if view.detail %}
             <strong>动态详情</strong>
@@ -56,15 +62,7 @@
             </div>
         </div>
     </header>
-    <div class="ark-channel-layout">
-        {% if not view.detail %}
-        <ul class="ark-channel-categories" aria-label="动态分类">
-            <li{% if view.favored %} aria-current="true"{% endif %}><img data-src="{{ assets }}category-favorites.c3f6c5.png" alt="" />我的赞</li>
-            <li{% if not view.favored %} aria-current="true"{% endif %}><img data-src="{{ assets }}category-all.09c23b.png" alt="" />全部</li>
-        </ul>
-        {% endif %}
-        <main class="ark-channel-feed"></main>
-    </div>
+    <main class="ark-channel-feed"></main>
 </section>
 </template>
 <template id="ark-channel-source">

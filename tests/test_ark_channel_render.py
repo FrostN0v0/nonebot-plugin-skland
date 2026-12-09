@@ -154,10 +154,20 @@ async def test_channel_screenshot_preserves_complete_posts_in_masonry(capture_ch
     assert await cards.locator("h2").all_text_contents() == [unsafe_title, "随手记", "电台选曲", "未见过的媒体类型"]
     assert await cards.locator("header > span:first-child").all_text_contents() == ["Pic.", "Text.", "Music.", "Text."]
     assert await cards.locator(".ark-channel-card-index").all_text_contents() == ["#9", "#10", "#11", "#12"]
-    assert await page.locator("[aria-current]").inner_text() == "我的赞"
-    rail = await page.locator(".ark-channel-categories").bounding_box()
-    assert rail is not None
-    assert rail["x"] + rail["width"] < picture["left"]
+    categories = page.get_by_role("list", name="动态分类")
+    tabs = categories.get_by_role("listitem")
+    assert await tabs.all_inner_texts() == ["全部", "我的赞"]
+    assert await categories.locator("[aria-current]").inner_text() == "我的赞"
+    all_tab = await tabs.nth(0).bounding_box()
+    favorite_tab = await tabs.nth(1).bounding_box()
+    header = await page.locator(".ark-channel-header").bounding_box()
+    assert all_tab is not None
+    assert favorite_tab is not None
+    assert header is not None
+    assert all_tab["y"] == pytest.approx(favorite_tab["y"])
+    assert favorite_tab["y"] + favorite_tab["height"] <= header["y"] + header["height"] < picture["top"]
+    assert picture["left"] == pytest.approx(header["x"])
+    assert text["right"] == pytest.approx(header["x"] + header["width"])
     caption = cards.nth(1).locator(".ark-channel-art h2")
     assert await caption.inner_text() == "随手记"
     assert await caption.evaluate("el => getComputedStyle(el).color") == "rgb(32, 64, 96)"
@@ -228,6 +238,7 @@ async def test_channel_complete_list_packs_whole_cards_in_order_across_sheets(ca
         await show_sheet(page, sheet, image)
         assert await page.get_by_text("完整列表", exact=True).is_visible()
         assert await page.get_by_text(f"第 {sheet + 1} / {len(images)} 张", exact=True).is_visible()
+        assert await page.get_by_role("list", name="动态分类").locator("[aria-current]").inner_text() == "全部"
         indices.extend(await cards.locator(".ark-channel-card-index").all_text_contents())
         titles.extend(await cards.locator("h2").all_text_contents())
         paragraphs.extend(await cards.locator("p").all_text_contents())

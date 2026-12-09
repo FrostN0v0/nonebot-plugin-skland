@@ -477,7 +477,7 @@ Boss 头像由 `filters.ark_enemy_icon_url()` 按有效敌人 ID 拼接 `yuanyan
 - `skland channel` / `动态频道` 只允许读取自己的方舟角色，默认全部动态首页；`-f` / `--favored` 选择「我的赞」，与 `-a` / `--all`、`-p` / `--page`、`-i` / `--index` 任意一种组合。编号从所选列表的首条开始，分页与单条查询共用编号；`-r` 沿用方舟角色序号。读取账号 token 和绑定 UID 后结束数据库读事务，不改默认角色或绑定记录。
 - `api/channel.py` 使用所属账号 token 申请官网授权，按绑定 UID 换 U8 token，再通过频道 `/api/auth/token` 换专用 Bearer。按 `hasMore` 跟随服务端游标，缺失或重复时失败，不返回部分列表；不根据游标存在推断还有后续。所选条目可由列表返回的完整正文和媒体直接展示，不另猜测详情接口。只访问读取所需接口，不写点赞或已读，不访问红点；异常不包含原文或凭证。
 - `-i` 详情消息以 `Argot` 绑定 `/img`，沿用 `argot_expire`；每条普通图片或合并转发都携带同一份插图地址，不保存账号凭证或重新查询频道。回复时仅以无凭证、无重定向的 Range 请求验证 `assets` 中的官方 HTTPS 插图；源图不通或超过 5 MB 时尝试 `h1440`，按顺序返回图片段，不发送链接，不把封面、头像或音频当作插图。
-- `schemas/arknights/channel.py` 投影作者、封面、插图、受限富文本及官方表情，模板自动转义。列表参照官方 WebView 的白色字标、静态线框背景、左侧分类、双列瀑布流、封面渐隐和作者叠图；文字封面使用接口成品底图与受校验的标题色／字号，放不下的标题进入正文，不裁字。音乐仅展示静态封面。详情以约 60:40 展示首图和作者／正文，其余插图按顺序全宽展示，不裁切、不重复，续页保留动态编号。Chromium 先测量和分页再逐页截为有界 JPEG，不加载官方应用脚本、动态背景或播放器。频道与卫戍共用 `utils.message.send_paged_images()`：QQClient 多图按最多 16 张顺序合并转发，仅首批引用；其它平台逐图发送。
+- `schemas/arknights/channel.py` 投影作者、封面、插图、受限富文本及官方表情，模板自动转义。列表保留官方 WebView 的白色字标、静态线框背景、双列瀑布流、封面渐隐和作者叠图；「全部」与「我的赞」在页头横排，双列卡片占满内容宽度。文字封面使用接口成品底图与受校验的标题色／字号，放不下的标题进入正文，不裁字。音乐仅展示静态封面。详情以约 60:40 展示首图和作者／正文，其余插图按顺序全宽展示，不裁切、不重复，续页保留动态编号。Chromium 先测量和分页再逐页截为有界 JPEG，不加载官方应用脚本、动态背景或播放器。频道与卫戍共用 `utils.message.send_paged_images()`：QQClient 多图按最多 16 张顺序合并转发，仅首批引用；其它平台逐图发送。
 
 ### 渲染系统
 
@@ -605,7 +605,7 @@ uv run pytest -s tests/test_skland_api.py
 - `tests/test_sign.py` 覆盖多账号同名/同 UID 角色、角色所属凭证、签到缓存 list 结构、缓存截断或结构损坏时的状态反馈、序号选角和默认不变，以及签到/状态的 `--role`/`--all` 冲突、状态 owner/角色联合过滤、空结果和全体状态的 ORM 过期边界。
 - `tests/test_role_selection.py` 覆盖全部 15 个选角入口的长短选项、`-r` / `-ra` 冲突隔离、旧 UID 语法拒绝、更新开关保留，以及存在默认角色时无效序号的真实 matcher 分发，确保没有回退默认和外部数据访问。
 - `tests/test_ark_channel_api.py`、`tests/test_ark_channel_models.py` 覆盖角色授权、完整游标分页、全局编号、插图原图及高清替代、媒体 URL 限制、正文表情与富文本。`tests/test_skland_api.py::TestRealAPI::test_ark_channel` 可用当前测试账号读取真实首页，不输出原文或凭证。
-- `tests/test_ark_channel_command.py` 覆盖本人选角、释放读事务、互斥选项，以及通过 OneBot 普通图和合并转发回复 `/img` 的实际 matcher、暗语保存与图片段发送；`tests/test_ark_channel_render.py` 用 Chromium 验证左侧分类与双列布局、文字封面及超长标题回退、详情首图与正文并排、续页顺序和插图完整性。
+- `tests/test_ark_channel_command.py` 覆盖本人选角、释放读事务、互斥选项，以及通过 OneBot 普通图和合并转发回复 `/img` 的实际 matcher、暗语保存与图片段发送；`tests/test_ark_channel_render.py` 用 Chromium 验证页头横排分类与全宽双列布局、文字封面及超长标题回退、详情首图与正文并排、续页顺序和插图完整性。
 - `tests/test_war_echoes.py` 覆盖评级投影、荣勋累计、用户信息、当前/指定/相对赛季轮换选择、最高已通关难度和命令提交后渲染发送。
 - `tests/test_garrison_api.py`、`tests/test_garrison_models.py` 覆盖卫戍无转换头的 JSON/模型边界、鉴权错误优先级与错误脱敏、空记录、战绩/收藏编号、跨版本投影、缺元数据保留阵容及生涯统计；素材回归验证包内固定图和称号路径、未知敌人 ID 仍可取图、空身份、代理与 ID 编码，以及跨活动头像隔离。区服回归验证渠道 ID 优先于旧区服名称及未知渠道回退。`tests/test_garrison_command.py` 覆盖跨账号临时选角、刷新持久化、默认角色不变、提交后渲染发送、失败不标完成、空收藏不回退，以及实际模板的默认首页、`-a` / `--all` 全部分页、收藏范围、跨首页单局编号、统计不截断、昵称转义及旧活动选项拒绝；发送回归覆盖 16/17/32/33 张图片的分批边界、完整顺序、全局页码，以及后续批次失败时不再继续发送且不标记完成。`tests/test_skland_api.py::TestRealAPI::test_garrison` 可单独读取当前真实赛季与战绩，不输出玩家或凭证。
 - `tests/test_rogue_info.py` 覆盖战绩详情编号 0、负数、越界、列表为空及收藏不回退最近战绩，引用图片与 `-r` 两条路径一致。

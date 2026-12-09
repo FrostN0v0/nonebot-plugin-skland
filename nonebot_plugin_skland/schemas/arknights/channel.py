@@ -5,11 +5,13 @@ from __future__ import annotations
 import re
 from math import isfinite
 from typing import Literal
-from dataclasses import dataclass
 from collections.abc import Iterator
+from dataclasses import replace, dataclass
 
 from nonebot.compat import field_validator
 from pydantic import Field, BaseModel, StrictStr, StrictBool
+
+ARK_CHANNEL_PAGE_SIZE = 8
 
 
 class _ChannelPerson(BaseModel):
@@ -408,3 +410,10 @@ class ArkChannelView:
             favored=favored,
             detail=detail,
         )
+
+    def full_list_pages(self) -> Iterator[ArkChannelView]:
+        count = len(self.posts)
+        # Keep the empty-list view when there are no posts.
+        for index, start in enumerate(range(0, max(1, count), ARK_CHANNEL_PAGE_SIZE), 1):
+            end = start + ARK_CHANNEL_PAGE_SIZE
+            yield replace(self, posts=self.posts[start:end], page_index=index, has_more=end < count)

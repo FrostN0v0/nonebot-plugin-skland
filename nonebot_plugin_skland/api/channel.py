@@ -13,6 +13,7 @@ from nonebot.compat import type_validate_python
 from .login import SklandLoginAPI
 from ..exception import LoginException, RequestException
 from ..schemas.arknights.channel import (
+    ARK_CHANNEL_PAGE_SIZE,
     ArkChannelPage,
     ArkChannelEmojis,
     channel_audio_url,
@@ -20,7 +21,6 @@ from ..schemas.arknights.channel import (
 )
 
 _CHANNEL_URL = "https://ak-webview.hypergryph.com/sub-server/communication-channel/api/"
-_PAGE_SIZE = 8
 _IMAGE_PROBE_CONCURRENCY = 4
 # Bot adapters may fetch a remote image in full; bound it before handing off the URL.
 _IMAGE_SEND_MAX_BYTES = 5_000_000
@@ -71,7 +71,7 @@ async def _get_posts(client: httpx.AsyncClient, params: dict[str, str | int]) ->
 async def _select_posts(
     client: httpx.AsyncClient, *, page_index: int | None, favored: bool, post_index: int | None
 ) -> tuple[ArkChannelPage, int] | None:
-    params: dict[str, str | int] = {"category": "favorites" if favored else "all", "limit": _PAGE_SIZE}
+    params: dict[str, str | int] = {"category": "favorites" if favored else "all", "limit": ARK_CHANNEL_PAGE_SIZE}
     seen: set[str] = set()
     aggregate: ArkChannelPage | None = None
     offset = 0

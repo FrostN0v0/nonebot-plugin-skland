@@ -45,9 +45,12 @@ async def send_request_error(error: SklandException) -> None:
     await UniMessage(f"接口请求失败,{error.args[0]}").send(at_sender=True)
 
 
-async def send_paged_images(images: Sequence[bytes], *, platform: str, bot_id: str, title: str) -> None:
+async def send_paged_images(
+    images: Sequence[bytes], *, platform: str, bot_id: str, title: str, forward_single: bool = False
+) -> None:
     """Send ordered images, batching QQ forwards and quoting only the first message."""
-    if (count := len(images)) > 1 and platform == "QQClient":
+    count = len(images)
+    if platform == "QQClient" and (count > 1 or forward_single):
         for start in range(0, count, _FORWARD_IMAGE_LIMIT):
             nodes = [
                 CustomNode(bot_id, f"{title} {index + 1}/{count}", UniMessage.image(raw=images[index]))

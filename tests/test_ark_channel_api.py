@@ -97,6 +97,7 @@ async def test_channel_selects_favorites_across_short_and_empty_pages(
             emoji_gets.append(endpoint)
             return _envelope({"emojis": {"smile": _CDN + "emojis/v1/smile.png"}})
         assert params["category"] == "favorites"
+        assert params["limit"] == "8"
         cursor = params.get("cursor")
         cursors.append(cursor)
         return _envelope(pages[cursor])

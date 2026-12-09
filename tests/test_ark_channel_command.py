@@ -3,16 +3,19 @@ import pytest
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("options", "source_page", "item_index", "offset", "count"),
+    ("options", "source_page", "item_index", "offset", "page_sizes", "platform"),
     [
-        ({}, 1, None, 0, 8),
-        ({"page_index": 2}, 2, None, 8, 1),
-        ({"show_all": True}, None, None, 0, 9),
-        ({"post_index": 3}, None, 3, 2, 1),
+        ({}, 1, None, 0, (8,), "QQClient"),
+        ({"page_index": 2}, 2, None, 8, (1,), "QQClient"),
+        ({"show_all": True}, None, None, 0, (0,), "QQClient"),
+        ({"show_all": True}, None, None, 0, (8,), "QQClient"),
+        ({"show_all": True}, None, None, 0, (8, 1), "QQClient"),
+        ({"show_all": True}, None, None, 0, (8, 8, 1), "Discord"),
+        ({"post_index": 3}, None, 3, 2, (1,), "QQClient"),
     ],
 )
 async def test_channel_uses_selected_accounts_token_after_releasing_session(
-    app, make_user_session, mocker, options, source_page, item_index, offset, count
+    app, make_user_session, mocker, options, source_page, item_index, offset, page_sizes, platform
 ):
     from nonebot_plugin_orm import get_session
     from nonebot.compat import type_validate_python
@@ -45,8 +48,11 @@ async def test_channel_uses_selected_accounts_token_after_releasing_session(
             ids.append(character.id)
         await set_default_character(owner_id, "arknights", ids[0], session)
         user_session = await make_user_session(session, owner_id)
+        mocker.patch.object(type(user_session), "platform", new_callable=mocker.PropertyMock, return_value=platform)
+        views = []
         messages = []
         reactions = mocker.patch.object(channel, "send_reaction")
+        count = sum(page_sizes)
 
         async def load(*, uid, access_token, page_index, favored, post_index):
             assert not session.in_transaction()
@@ -63,23 +69,39 @@ async def test_channel_uses_selected_accounts_token_after_releasing_session(
 
         async def render(view):
             assert not session.in_transaction()
-            assert (view.page_index, view.favored, view.detail) == (source_page, True, item_index is not None)
-            assert [post.index for post in view.posts] == list(range(offset + 1, offset + count + 1))
-            return b"channel-image"
+            assert view.favored
+            assert view.detail is (item_index is not None)
+            views.append(view)
+            return f"channel-page-{len(views)}".encode()
 
-        async def send(message, **kwargs):
+        async def send(message, *, reply_to):
             assert not session.in_transaction()
             assert [call.args[1] for call in reactions.call_args_list] == ["processing"]
-            messages.append(message)
+            messages.append((message, reply_to))
 
         mocker.patch.object(channel, "get_ark_channel", new=load)
         mocker.patch.object(channel, "render_ark_channel", new=render)
         mocker.patch.object(UniMessage, "send", new=send)
         await channel.channel_handler(user_session, session, role_index=2, favored=True, **options)
 
-        assert len(messages) == 1
-        assert not messages[0].has(Reference)
-        assert messages[0][Image][0].raw == b"channel-image"
+        assert tuple(len(view.posts) for view in views) == page_sizes
+        assert [post.index for view in views for post in view.posts] == list(range(offset + 1, offset + count + 1))
+        show_all = options.get("show_all", False)
+        if show_all:
+            assert [view.page_index for view in views] == list(range(1, len(page_sizes) + 1))
+            assert [view.has_more for view in views] == [True] * (len(page_sizes) - 1) + [False]
+        else:
+            assert [view.page_index for view in views] == [source_page]
+            assert [view.has_more for view in views] == [source_page == 1]
+        assert [reply_to for _, reply_to in messages] == [index == 0 for index in range(len(messages))]
+        expected_images = [f"channel-page-{index}".encode() for index in range(1, len(page_sizes) + 1)]
+        if show_all and platform == "QQClient":
+            assert len(messages) == 1
+            nodes = messages[0][0][Reference][0].children
+            assert [node.content[Image][0].raw for node in nodes] == expected_images
+        else:
+            assert all(not message.has(Reference) for message, _ in messages)
+            assert [message[Image][0].raw for message, _ in messages] == expected_images
         assert [call.args[1] for call in reactions.call_args_list] == ["processing", "done"]
         default = await get_default_character(owner_id, "arknights", session)
         assert default is not None

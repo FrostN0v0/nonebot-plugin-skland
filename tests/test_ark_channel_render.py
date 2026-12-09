@@ -45,6 +45,8 @@ async def capture_channel(app, monkeypatch, chromium, tiny_png):
     @asynccontextmanager
     async def open_test_page(html, *, template_path, wait_until, device_scale_factor, before_load, viewport, base_url):
         nonlocal page
+        if page is not None:
+            await page.close()
         page = await chromium.new_page(viewport=viewport, device_scale_factor=device_scale_factor)
         await page.route(re.compile(r"^https?://"), local_image)
         before_load(page)
@@ -203,7 +205,7 @@ async def test_channel_screenshot_preserves_complete_posts_in_masonry(capture_ch
 
 
 @pytest.mark.asyncio
-async def test_channel_complete_list_keeps_nine_posts_in_one_long_image(capture_channel):
+async def test_channel_complete_list_renders_eight_posts_then_the_last_one(capture_channel):
     from nonebot.compat import type_validate_python
 
     from nonebot_plugin_skland.schemas.arknights.channel import ArkChannelPage, ArkChannelView, ArkChannelEmojis
@@ -225,18 +227,17 @@ async def test_channel_complete_list_keeps_nine_posts_in_one_long_image(capture_
         favored=False,
     )
 
-    image, page = await capture_channel(view)
-    await inspect_long_image(page, image)
-    with Image.open(BytesIO(image)) as rendered:
-        assert rendered.width == 1140
-        assert rendered.height > 2400
-    cards = page.locator("article")
-    assert await page.get_by_text("完整列表", exact=True).is_visible()
-    assert await page.get_by_text("共 9 条", exact=True).is_visible()
-    assert await page.get_by_role("list", name="动态分类").locator("[aria-current]").inner_text() == "全部"
-    assert await cards.locator(".ark-channel-card-index").all_text_contents() == [f"#{i}" for i in range(1, 10)]
-    assert await cards.locator("h2").all_text_contents() == [f"陆行舰短讯 {i}" for i in range(1, 10)]
-    assert await cards.locator("p").all_text_contents() == [f"短讯正文 {i}" for i in range(1, 10)]
+    expected = [(range(1, 9), "还有更多"), (range(9, 10), "已到末页")]
+    for number, (sheet, (indices, status)) in enumerate(zip(view.full_list_pages(), expected, strict=True), 1):
+        image, page = await capture_channel(sheet)
+        await inspect_long_image(page, image)
+        cards = page.locator("article")
+        assert await page.get_by_text(f"第 {number} 页", exact=True).is_visible()
+        assert await page.get_by_text(f"本页 {len(indices)} 条 · {status}", exact=True).is_visible()
+        assert await page.get_by_role("list", name="动态分类").locator("[aria-current]").inner_text() == "全部"
+        assert await cards.locator(".ark-channel-card-index").all_text_contents() == [f"#{i}" for i in indices]
+        assert await cards.locator("h2").all_text_contents() == [f"陆行舰短讯 {i}" for i in indices]
+        assert await cards.locator("p").all_text_contents() == [f"短讯正文 {i}" for i in indices]
 
 
 @pytest.mark.asyncio

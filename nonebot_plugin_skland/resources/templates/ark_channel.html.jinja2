@@ -48,15 +48,9 @@
             {% if view.detail %}
             <strong>动态详情</strong>
             {% else %}
-            <strong>{{ '完整列表' if view.page_index is none else '第 ' ~ view.page_index ~ ' 页' }}</strong>
-            {% endif %}
-            {% if not view.detail %}
+            <strong>第 {{ view.page_index }} 页</strong>
             <div class="ark-channel-page-subtitle">
-                {% if view.page_index is none %}
-                共 {{ view.posts | length }} 条
-                {% else %}
                 本页 {{ view.posts | length }} 条 · {{ '还有更多' if view.has_more else '已到末页' }}
-                {% endif %}
             </div>
             {% endif %}
         </div>

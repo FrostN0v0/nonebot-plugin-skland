@@ -15,8 +15,8 @@ from ..exception import SklandException
 from ..render import render_ark_channel
 from .selection import check_user_character
 from ..schemas.arknights.channel import ArkChannelView
-from ..utils.message import send_reaction, send_request_error
 from ..matcher import CHANNEL_AUDIO_ARGOT, CHANNEL_ILLUSTRATIONS_ARGOT
+from ..utils.message import send_reaction, send_paged_images, send_request_error
 from ..api import get_ark_channel, download_ark_channel_audio, resolve_ark_channel_illustrations
 
 
@@ -78,6 +78,20 @@ async def channel_handler(
     view = ArkChannelView.from_page(
         page, emojis, page_index=source_page, favored=favored, offset=offset, detail=post_index is not None
     )
+    if show_all:
+        await send_paged_images(
+            [await render_ark_channel(sheet) for sheet in view.full_list_pages()],
+            platform=user_session.platform,
+            bot_id=user_session.session.self_id,
+            title="罗德岛动态频道",
+            forward_single=True,
+        )
+    else:
+        await _send_channel_page(view)
+    send_reaction(user_session, "done")
+
+
+async def _send_channel_page(view: ArkChannelView) -> None:
     message = UniMessage.image(raw=await render_ark_channel(view))
     if view.detail:
         post = view.posts[0]
@@ -99,7 +113,6 @@ async def channel_handler(
                 )
             )
     await message.send(reply_to=True)
-    send_reaction(user_session, "done")
 
 
 async def send_channel_illustrations(event: ArgotEvent) -> None:

@@ -31,6 +31,11 @@ window.paginateArkChannel = maxHeight => {
     const column = page.bottoms[1] < page.bottoms[0] ? 1 : 0;
     const top = page.bottoms[column] ? page.bottoms[column] + page.gap : 0;
     put(page, card, column, top);
+    const heading = card.querySelector(".ark-channel-cover-caption > h2");
+    // An oversized title belongs in the pageable copy rather than clipping on the cover.
+    if (heading && heading.parentElement.scrollHeight > heading.parentElement.clientHeight) {
+      card.querySelector(".ark-channel-copy").prepend(heading);
+    }
     const bottom = top + card.getBoundingClientRect().height;
     if (bottom <= page.limit) {
       recordBottom(page, column, bottom);
@@ -43,9 +48,10 @@ window.paginateArkChannel = maxHeight => {
   let page = newPage();
 
   function splitCard(card) {
-    const [header, visual, copy] = card.children;
+    const [header, , copy, ...illustrations] = card.children;
     const parts = [...copy.children];
     copy.replaceChildren();
+    for (const illustration of illustrations) illustration.remove();
     let fragment = card;
     let body = copy;
     put(page, fragment, 0, 0);
@@ -131,17 +137,20 @@ window.paginateArkChannel = maxHeight => {
       }
     }
 
-    // The cover and each illustration are bounded, indivisible units.
+    // The leading media on each card is bounded; the copy can flow across sheets.
     for (const part of parts) {
       body.append(part);
       if (fits()) continue;
       part.remove();
-      if (part.matches(".ark-channel-illustration")) {
-        continueCard();
-        body.append(part);
-      } else {
-        splitBlock(part);
-      }
+      splitBlock(part);
+    }
+    // Gallery images are indivisible and follow the copy in their original order.
+    for (const illustration of illustrations) {
+      fragment.append(illustration);
+      if (fits()) continue;
+      illustration.remove();
+      continueCard();
+      fragment.append(illustration);
     }
     finishFragment();
   }

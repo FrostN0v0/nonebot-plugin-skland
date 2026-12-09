@@ -122,7 +122,15 @@ async def test_channel_screenshot_preserves_complete_posts_in_masonry(capture_ch
             "author": {"name": "絮雨"},
             "isFavorited": True,
         },
-        {"id": "text", "type": "text", "title": "随手记", "content": "本期短讯"},
+        {
+            "id": "text",
+            "type": "text",
+            "title": "随手记",
+            "content": "本期短讯",
+            "coverUrl": f"{CDN}post/text-cover.png",
+            "coverAspectRatio": 1.45,
+            "coverParams": {"type": "text", "textColor": "#204060", "fontSize": 64},
+        },
         {
             "id": "music",
             "type": "music",
@@ -147,6 +155,13 @@ async def test_channel_screenshot_preserves_complete_posts_in_masonry(capture_ch
     assert await cards.locator("header > span:first-child").all_text_contents() == ["Pic.", "Text.", "Music.", "Text."]
     assert await cards.locator(".ark-channel-card-index").all_text_contents() == ["#9", "#10", "#11", "#12"]
     assert await page.locator("[aria-current]").inner_text() == "我的赞"
+    rail = await page.locator(".ark-channel-categories").bounding_box()
+    assert rail is not None
+    assert rail["x"] + rail["width"] < picture["left"]
+    caption = cards.nth(1).locator(".ark-channel-art h2")
+    assert await caption.inner_text() == "随手记"
+    assert await caption.evaluate("el => getComputedStyle(el).color") == "rgb(32, 64, 96)"
+    assert await cards.nth(2).locator(".ark-channel-play").evaluate("img => img.naturalWidth") > 0
     assert await page.get_by_text("第 2 页", exact=True).is_visible()
     assert await page.get_by_text("旅途", exact=False).is_visible()
     assert await page.locator("button, audio, [onerror]").count() == 0
@@ -206,15 +221,19 @@ async def test_channel_complete_list_packs_whole_cards_in_order_across_sheets(ca
     )
 
     images, page = await capture_channel(view)
-    assert len(images) == 3
+    assert len(images) > 1
     cards = page.locator("article")
-    for sheet, indices in enumerate((range(1, 5), range(5, 9), range(9, 11))):
-        await show_sheet(page, sheet, images[sheet])
+    indices, titles, paragraphs = [], [], []
+    for sheet, image in enumerate(images):
+        await show_sheet(page, sheet, image)
         assert await page.get_by_text("完整列表", exact=True).is_visible()
-        assert await page.get_by_text(f"第 {sheet + 1} / 3 张", exact=True).is_visible()
-        assert await cards.locator(".ark-channel-card-index").all_text_contents() == [f"#{i}" for i in indices]
-        assert await cards.locator("h2").all_text_contents() == [f"陆行舰短讯 {i}" for i in indices]
-        assert await cards.locator("p").all_text_contents() == [f"短讯正文 {i}" for i in indices]
+        assert await page.get_by_text(f"第 {sheet + 1} / {len(images)} 张", exact=True).is_visible()
+        indices.extend(await cards.locator(".ark-channel-card-index").all_text_contents())
+        titles.extend(await cards.locator("h2").all_text_contents())
+        paragraphs.extend(await cards.locator("p").all_text_contents())
+    assert indices == [f"#{i}" for i in range(1, 11)]
+    assert titles == [f"陆行舰短讯 {i}" for i in range(1, 11)]
+    assert paragraphs == [f"短讯正文 {i}" for i in range(1, 11)]
 
 
 @pytest.mark.asyncio
@@ -226,9 +245,10 @@ async def test_channel_oversized_unbroken_rich_text_continues_without_losing_gra
     grapheme = "é"
     long_run = ("W" * 71 + grapheme * 2) * 62
     tail = "还有最后一段，不要漏掉。"
+    title = "一封写给博士的长信，其标题也不能被封面裁掉。" * 12
     post = {
         "type": "text",
-        "title": "长篇剪报",
+        "title": title,
         "content": f"[center][c=#5e5e5e]**~~{long_run}~~**[/c] :Pwly:[/center]\n{tail}",
     }
     view = ArkChannelView.from_page(
@@ -242,11 +262,13 @@ async def test_channel_oversized_unbroken_rich_text_continues_without_losing_gra
     images, page = await capture_channel(view)
     assert len(images) >= 3
     runs = []
+    headings = []
     emoji_count = 0
     for index, image in enumerate(images):
         await show_sheet(page, index, image)
         assert await page.locator("article .ark-channel-card-index").inner_text() == "#12"
         assert await page.locator(".ark-channel-continuation").is_visible() == (index > 0)
+        headings.extend(await page.locator(".ark-channel-copy > h2").all_text_contents())
         part = page.locator("p.ark-channel-centered .ark-channel-strike")
         if await part.count():
             assert await part.evaluate("el => [getComputedStyle(el).fontWeight, getComputedStyle(el).color]") == [
@@ -258,6 +280,7 @@ async def test_channel_oversized_unbroken_rich_text_continues_without_losing_gra
         if await emoji.count():
             assert await emoji.evaluate("img => img.naturalWidth") > 0
             emoji_count += 1
+    assert "".join(headings) == title
     assert "".join(runs) == long_run
     assert sum(run.count(grapheme) for run in runs) == long_run.count(grapheme)
     assert emoji_count == 1
@@ -277,6 +300,7 @@ async def test_channel_detail_shows_every_tall_illustration_once_without_croppin
         "title": "旅途画集",
         "content": "\n".join(prose),
         "author": {"name": "絮雨"},
+        "displayParams": {"authorNameColor": "#ffffff", "detailAuthorNameColor": "#204060"},
         "coverUrl": urls[0],
         "assets": [{"type": "image", "url": url, "width": 400, "height": 2000} for url in urls],
     }
@@ -296,10 +320,19 @@ async def test_channel_detail_shows_every_tall_illustration_once_without_croppin
     authors = []
     for index, image in enumerate(images):
         await show_sheet(page, index, image)
-        assert await page.get_by_text("动态详情 #15", exact=True).is_visible()
+        assert await page.get_by_text("动态详情", exact=True).is_visible()
         assert await page.locator("article").count() == 1
         assert await page.locator("article .ark-channel-card-index").inner_text() == "#15"
         assert await page.locator("article .ark-channel-cover").count() == 0
+        if index == 0:
+            hero = await page.get_by_alt_text("插图 1", exact=True).bounding_box()
+            author = page.locator(".ark-channel-author")
+            profile = await author.bounding_box()
+            assert hero is not None
+            assert profile is not None
+            assert hero["x"] + hero["width"] < profile["x"]
+            assert hero["y"] < profile["y"] + profile["height"] < hero["y"] + hero["height"]
+            assert await author.locator("span").evaluate("el => getComputedStyle(el).color") == "rgb(32, 64, 96)"
         texts.extend(await page.locator("article p").all_text_contents())
         authors.extend(await page.locator(".ark-channel-author > span").all_text_contents())
         illustrations.extend(

@@ -43,11 +43,27 @@ class _ChannelAsset(BaseModel):
 
 class _ChannelDisplayParams(BaseModel):
     authorNameColor: str | None = None
+    detailAuthorNameColor: str | None = None
 
-    @field_validator("authorNameColor", mode="before")
+    @field_validator("authorNameColor", "detailAuthorNameColor", mode="before")
     @classmethod
     def _optional_color(cls, value: object) -> str | None:
-        return value if isinstance(value, str) else None
+        return _hex_color(value)
+
+
+class _ChannelTextCoverParams(BaseModel):
+    textColor: str | None = None
+    fontSize: int | None = None
+
+    @field_validator("textColor", mode="before")
+    @classmethod
+    def _color(cls, value: object) -> str | None:
+        return _hex_color(value)
+
+    @field_validator("fontSize", mode="before")
+    @classmethod
+    def _size(cls, value: object) -> int | None:
+        return value if isinstance(value, int) and 12 <= value <= 96 else None
 
 
 class _ChannelPost(BaseModel):
@@ -57,6 +73,7 @@ class _ChannelPost(BaseModel):
     content: str | None = None
     coverUrl: str | None = None
     coverAspectRatio: float | None = None
+    coverParams: _ChannelTextCoverParams | None = None
     assets: list[_ChannelAsset] | None = None
     author: _ChannelPerson | None = None
     displayParams: _ChannelDisplayParams | None = None
@@ -73,6 +90,11 @@ class _ChannelPost(BaseModel):
     @classmethod
     def _ratio(cls, value: object) -> float | None:
         return _positive_number(value)
+
+    @field_validator("coverParams", mode="before")
+    @classmethod
+    def _text_cover_params(cls, value: object) -> object:
+        return value if isinstance(value, dict) and value.get("type") == "text" else None
 
     @property
     def illustrations(self) -> tuple[ArkChannelIllustration, ...]:
@@ -202,12 +224,16 @@ class ArkChannelBlock:
 
 
 _CENTER_LINE = re.compile(r"\[center\](.*)\[/center\]")
-_AUTHOR_COLOR = re.compile(r"#[0-9a-fA-F]{6}")
+_HEX_COLOR = re.compile(r"#[0-9a-fA-F]{6}")
 _INLINE = re.compile(
     r"\*\*(?P<bold>.+?)\*\*|~~(?P<strike>.+?)~~|"
     r"\[c=(?P<color>#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}))\](?P<colored>.+?)\[/c\]|"
     r":(?P<emoji>[a-zA-Z0-9_-]{2,32}):"
 )
+
+
+def _hex_color(value: object) -> str | None:
+    return value if isinstance(value, str) and _HEX_COLOR.fullmatch(value) else None
 
 
 def _parts(
@@ -304,6 +330,8 @@ class ArkChannelPostView:
     music_title: str
     index: int
     illustrations: tuple[ArkChannelIllustration, ...]
+    cover_text_color: str | None = None
+    cover_font_size: int | None = None
 
     @classmethod
     def _from_post(cls, post: _ChannelPost, emojis: dict[str, str], *, index: int, detail: bool) -> ArkChannelPostView:
@@ -316,7 +344,11 @@ class ArkChannelPostView:
             music = next((asset for asset in post.assets or () if asset.type in {"music", "audio"}), None)
         illustrations = post.illustrations
         cover_url, cover_aspect_ratio = _cover(post, music, illustrations, detail=detail)
-        author_color = post.displayParams.authorNameColor if post.displayParams else None
+        author_color = None
+        if display := post.displayParams:
+            author_color = display.detailAuthorNameColor if detail else None
+            author_color = author_color or display.authorNameColor
+        text_cover = post.coverParams if post.type == "text" else None
         author = post.author
         return cls(
             kind=kind,
@@ -326,13 +358,15 @@ class ArkChannelPostView:
             cover_aspect_ratio=cover_aspect_ratio,
             author_name=_text(author.name if author else None),
             avatar_url=_image_url(author.avatar if author else None, "w96"),
-            author_color=author_color if author_color and _AUTHOR_COLOR.fullmatch(author_color) else None,
+            author_color=author_color,
             favorite=bool(post.isFavorited),
             is_new=bool(post.isNew),
             likes=tuple(name for person in post.likedBy or () if (name := _text(person.name))),
             music_title=_text(music.name if music else None),
             index=index,
             illustrations=illustrations,
+            cover_text_color=text_cover.textColor if text_cover else None,
+            cover_font_size=text_cover.fontSize if text_cover else None,
         )
 
 

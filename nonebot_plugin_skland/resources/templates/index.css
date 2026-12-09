@@ -5519,10 +5519,10 @@
     isolation: isolate;
     min-height: 240px;
     margin: 0;
-    padding: 24px 26px 30px;
-    background: linear-gradient(180deg, #929292, #b2b2b2 760px);
-    color: #273032;
-    font: 14px/1.55 "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+    padding: 12px 22px 24px;
+    background: linear-gradient(#969696, #b7b7b7 460px);
+    color: #252525;
+    font: 14px/1.55 "Source Han Sans SC", "Noto Sans CJK SC", "Microsoft YaHei", "PingFang SC", sans-serif;
     overflow-wrap: anywhere;
   }
   .ark-channel-horizon {
@@ -5530,10 +5530,10 @@
     z-index: -1;
     inset: 0 0 auto;
     width: 100%;
-    height: min(100%, 820px);
+    aspect-ratio: 16 / 9;
     object-fit: cover;
-    object-position: 28% top;
-    mask-image: linear-gradient(#000 71%, transparent);
+    object-position: left top;
+    mask-image: linear-gradient(#000 78%, transparent);
   }
   .ark-channel-header {
     display: flex;
@@ -5542,81 +5542,73 @@
     gap: 14px;
   }
   .ark-channel-brand {
+    flex: none;
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 10px 24px 10px 16px;
+    gap: 8px;
+    padding: 8px 18px 8px 14px;
     border-radius: 40px;
     background: #fff;
-    color: #242829;
+    color: #333;
+    font: 12px/1.12 ArkChannelMono, Consolas, monospace;
+    white-space: nowrap;
   }
   .ark-channel-brand > img {
-    width: 38px;
-    height: 40px;
+    width: 32px;
+    height: 34px;
     object-fit: contain;
   }
-  .ark-channel-wordmark {
+  .ark-channel-page-meta {
+    display: grid;
+    justify-items: end;
+    gap: 1px;
+    color: #262626;
+    font-size: 12px;
+  }
+  .ark-channel-page-meta > strong {
+    font-size: 14px;
+  }
+  .ark-channel-page-subtitle {
     display: flex;
-    align-items: center;
-    gap: 12px;
+    gap: 10px;
+    white-space: nowrap;
   }
-  .ark-channel-wordmark > span {
-    font: 12px/1.12 monospace;
+  .ark-channel-layout {
+    display: grid;
+    grid-template-columns: 85px minmax(0, 1fr);
+    gap: 16px;
+    margin-top: 18px;
   }
-  .ark-channel-wordmark > h1 {
-    padding-left: 12px;
-    border-left: 1px solid #c7d3d3;
-    font-size: 16px;
-    font-weight: 700;
+  .ark-channel-detail .ark-channel-layout {
+    grid-template-columns: minmax(0, 1fr);
   }
   .ark-channel-categories {
-    display: flex;
-    gap: 4px;
-    padding: 4px;
-    border: 1px solid rgb(255 255 255 / 70%);
-    border-radius: 30px;
-    background: rgb(248 250 250 / 72%);
+    align-self: start;
+    padding: 6px 5px;
+    border-radius: 14px;
+    background: rgb(255 255 255 / 52%);
     list-style: none;
   }
   .ark-channel-categories > li {
     display: flex;
     align-items: center;
-    gap: 5px;
-    padding: 4px 10px 4px 6px;
-    border-radius: 24px;
-    color: #4d5656;
-    font-size: 13px;
+    gap: 3px;
+    padding: 5px 2px 5px 4px;
+    border-left: 2px solid transparent;
+    font-size: 12px;
+    white-space: nowrap;
   }
   .ark-channel-categories > [aria-current] {
-    background: #fff;
-    color: #17484b;
+    border-color: #20c5c4;
     font-weight: 700;
-    box-shadow: inset 0 -2px #29c8ca;
   }
   .ark-channel-categories img {
     width: 30px;
     height: 30px;
     object-fit: contain;
   }
-  .ark-channel-page-meta {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 14px;
-    margin: 18px 0 12px;
-    color: #282e2f;
-    font-size: 12px;
-  }
-  .ark-channel-page-meta > strong {
-    padding-left: 8px;
-    border-left: 3px solid #27d1cf;
-  }
-  .ark-channel-sheet-number {
-    margin-left: auto;
-    white-space: nowrap;
-  }
   .ark-channel-feed {
-    --ark-channel-gap: 16px;
+    --ark-channel-gap: 18px;
     position: relative;
   }
   .ark-channel-feed > .ark-channel-card {
@@ -5634,18 +5626,18 @@
   .ark-channel-card {
     min-width: 0;
     overflow: hidden;
-    border-radius: 9px;
+    border-radius: 10px;
     background: #fff;
-    box-shadow: 0 2px 7px rgb(24 32 32 / 12%);
   }
   .ark-channel-card-bar {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    min-height: 24px;
-    padding: 2px 10px;
-    color: #656c6c;
-    font: 12px/1 monospace;
+    min-height: 22px;
+    padding: 3px 10px;
+    background: #fff;
+    color: #747474;
+    font: 10px/1 ArkChannelMono, Consolas, monospace;
   }
   .ark-channel-card-badges {
     display: flex;
@@ -5653,51 +5645,40 @@
     gap: 6px;
   }
   .ark-channel-card-index {
-    color: #27656a;
-    font-weight: 700;
+    color: #525f60;
+    font-size: 12px;
   }
   .ark-channel-continuation {
-    color: #607172;
+    color: #626262;
   }
   .ark-channel-new {
     padding: 2px 5px;
-    border-radius: 3px;
-    background: #def7f6;
-    color: #296569;
-    font-size: 10px;
+    border: 1px solid #3d8787;
+    border-radius: 8px;
+    color: #225d5d;
   }
   .ark-channel-visual {
-    display: grid;
-  }
-  .ark-channel-visual > * {
-    grid-area: 1 / 1;
-  }
-  .ark-channel-visual-gallery {
-    background: linear-gradient(128deg, #c8d8d8, #def6f5 60%, #f4fafa);
-  }
-  .ark-channel-visual-gallery .ark-channel-author {
-    margin-block: 6px;
+    position: relative;
+    min-width: 0;
   }
   .ark-channel-art {
     position: relative;
-    display: grid;
-    align-items: center;
-    min-height: 132px;
-    background: #d7d7d7;
-  }
-  .ark-channel-art::after {
-    position: absolute;
-    inset: auto 0 0;
-    height: min(40%, 46px);
-    background: linear-gradient(transparent, #fff);
-    content: "";
-  }
-  .ark-channel-visual-image .ark-channel-art {
+    overflow: hidden;
     width: 100%;
     min-height: 94px;
     max-height: 720px;
-    aspect-ratio: var(--ark-channel-ratio);
-    background: #e3e5e5;
+    aspect-ratio: var(--ark-channel-ratio, 741 / 509);
+    background: #d7d7d7;
+    container-type: inline-size;
+  }
+  .ark-channel-art-text {
+    min-height: 150px;
+  }
+  .ark-channel-art-text .ark-channel-cover {
+    object-fit: cover;
+  }
+  .ark-channel-art-music {
+    background: linear-gradient(150deg, #9dcfcb, #d6edeb 65%, #edf6f6);
   }
   .ark-channel-cover {
     position: absolute;
@@ -5706,79 +5687,110 @@
     height: 100%;
     object-fit: contain;
   }
-  .ark-channel-visual-music .ark-channel-art {
-    background: linear-gradient(128deg, #c8d8d8, #c4ebea 60%, #f4fafa);
+  .ark-channel-cover-gradient {
+    position: absolute;
+    inset: auto 0 0;
+    width: 100%;
+    height: 45px;
+    object-fit: fill;
   }
-  .ark-channel-watermark {
-    display: flex;
-    justify-content: center;
+  .ark-channel-wordplate {
+    position: absolute;
+    inset: 23% 7% 14%;
+    display: grid;
+    grid-template-columns: 28% minmax(0, 1fr);
     align-items: center;
-    gap: 12px;
-    padding: 42px 12px 12px;
+    gap: 8px;
     color: #fff;
-    font: bold 16px/1 monospace;
   }
-  .ark-channel-watermark > img {
-    width: 52px;
-    height: 55px;
+  .ark-channel-wordplate > img {
+    width: 100%;
+    max-height: 100%;
     object-fit: contain;
   }
+  .ark-channel-cover-caption {
+    min-width: 0;
+    max-height: 100%;
+    overflow: hidden;
+  }
+  .ark-channel-cover-caption > h2 {
+    font-size: clamp(11px, calc(var(--ark-channel-cover-font, 38) * 100cqw / 741), 34px);
+    font-weight: 500;
+    line-height: 1.3;
+    white-space: pre-wrap;
+  }
+  .ark-channel-cover-caption > span {
+    font: 15px/1.2 ArkChannelMono, Consolas, monospace;
+  }
+  .ark-channel-cover-caption > h2 + span {
+    display: none;
+  }
+  .ark-channel-play {
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: 15%;
+    max-width: 58px;
+    transform: translate(-50%, -50%);
+  }
+  .ark-channel-album {
+    position: absolute;
+    top: 9px;
+    right: 9px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: rgb(30 30 30 / 55%);
+  }
+  .ark-channel-album::before, .ark-channel-album::after {
+    position: absolute;
+    width: 9px;
+    height: 9px;
+    border: 1px solid white;
+    border-radius: 2px;
+    content: "";
+  }
+  .ark-channel-album::before {
+    inset: 5px auto auto 5px;
+  }
+  .ark-channel-album::after {
+    inset: auto 5px 5px auto;
+  }
   .ark-channel-author {
-    position: relative;
-    z-index: 1;
     display: flex;
-    align-self: start;
-    justify-self: start;
     align-items: center;
     gap: 6px;
-    max-width: calc(100% - 20px);
-    margin: 10px;
-    padding: 3px;
-    border-radius: 22px;
-    background: rgb(29 37 38 / 72%);
-    color: #fff;
-    font-size: 12px;
+    min-width: 0;
+    font-size: 13px;
     font-weight: 700;
   }
   .ark-channel-author > img {
-    width: 28px;
-    height: 28px;
+    width: 30px;
+    height: 30px;
     flex: none;
     border-radius: 50%;
-    background: #b0b8b8;
+    background: #d1d1d1;
     object-fit: cover;
   }
-  .ark-channel-author > span {
-    min-width: 0;
-    padding-right: 7px;
+  .ark-channel-visual > .ark-channel-author {
+    position: absolute;
+    inset: 8px 32px auto 9px;
+    color: #fff;
+  }
+  .ark-channel-visual > .ark-channel-author > span:not([style]) {
+    text-shadow: 0 1px 3px #0008;
   }
   .ark-channel-copy {
     display: grid;
+    align-content: start;
     gap: 6px;
     min-width: 0;
-    padding: 6px 12px 12px;
+    padding: 6px 10px 12px;
   }
-  .ark-channel-detail .ark-channel-copy {
-    padding: 10px 16px 16px;
-  }
-  .ark-channel-illustration {
-    position: relative;
-    width: 100%;
-    min-height: 96px;
-    max-height: 565px;
-    aspect-ratio: var(--ark-channel-ratio, 1);
-    border-radius: 5px;
-    background: #eef0f0;
-  }
-  .ark-channel-illustration > img {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
+  .ark-channel-copy:empty {
+    display: none;
   }
   .ark-channel-copy > h2 {
-    font-size: 17px;
+    font-size: 16px;
     line-height: 1.4;
     font-weight: 700;
   }
@@ -5802,36 +5814,76 @@
     vertical-align: -.35em;
   }
   .ark-channel-music {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    color: #356267;
-    font-weight: 700;
-  }
-  .ark-channel-music > span {
-    flex: none;
-    font-size: 20px;
-    line-height: 1;
+    color: #626262;
+    font-size: 13px;
   }
   .ark-channel-likes {
     display: flex;
     align-items: center;
-    gap: 6px;
-    margin-top: 3px;
-    color: #5c6465;
+    gap: 8px;
+    margin: 6px 2px 0;
+    color: #4f4f4f;
     font-size: 12px;
   }
   .ark-channel-likes > img {
-    width: 20px;
-    height: 20px;
+    width: 27px;
+    height: 27px;
     flex: none;
     object-fit: contain;
   }
+  .ark-channel-detail .ark-channel-card {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    background: rgb(255 255 255 / 72%);
+  }
+  .ark-channel-detail .ark-channel-card > * {
+    grid-column: 1 / -1;
+  }
+  .ark-channel-detail .ark-channel-card > .ark-channel-visual {
+    grid-column: 1;
+    padding: 14px 0 14px 14px;
+  }
+  .ark-channel-detail .ark-channel-visual > .ark-channel-art {
+    border-radius: 6px;
+  }
+  .ark-channel-detail .ark-channel-copy {
+    padding: 14px 16px 16px;
+  }
+  .ark-channel-detail .ark-channel-visual + .ark-channel-copy {
+    grid-column: 2;
+  }
+  .ark-channel-detail .ark-channel-author {
+    margin-bottom: 4px;
+    color: #333;
+  }
+  .ark-channel-detail .ark-channel-author > img {
+    width: 36px;
+    height: 36px;
+  }
+  .ark-channel-illustration {
+    position: relative;
+    min-height: 96px;
+    max-height: 565px;
+    aspect-ratio: var(--ark-channel-ratio, 1);
+    border-radius: 6px;
+    background: rgb(255 255 255 / 42%);
+  }
+  .ark-channel-illustration > img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .ark-channel-detail .ark-channel-card > .ark-channel-illustration {
+    justify-self: stretch;
+    margin: 0 14px 14px;
+  }
   .ark-channel-empty {
     padding: 28px 10px;
-    border-radius: 9px;
+    border-radius: 10px;
     background: #fff;
-    color: #626c6d;
+    color: #626262;
     text-align: center;
   }
 }

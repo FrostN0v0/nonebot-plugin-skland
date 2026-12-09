@@ -33,6 +33,7 @@ def test_channel_projects_mixed_kinds_in_api_order(channel_view, music_asset_typ
             "content": "医疗部小提示：\n请定期检查应急药物箱。",
             "coverUrl": generated_cover,
             "coverAspectRatio": 1.5,
+            "coverParams": {"type": "text", "textColor": "#1d4051", "fontSize": 64},
         },
         {
             "id": "pic-1",
@@ -72,6 +73,7 @@ def test_channel_projects_mixed_kinds_in_api_order(channel_view, music_asset_typ
     text, pic, music, unknown = view.posts
     assert text.cover_url == generated_cover
     assert text.cover_aspect_ratio == 1.5
+    assert (text.cover_text_color, text.cover_font_size) == ("#1d4051", 64)
     assert [block.parts[0].text for block in text.body] == ["医疗部小提示：", "请定期检查应急药物箱。"]
     assert pic.cover_url == _MEDIA + "post-image/v1/record-w800.jpg"
     assert pic.cover_aspect_ratio == pytest.approx(4 / 3)
@@ -116,6 +118,7 @@ def test_channel_detail_keeps_illustrations_in_order_without_repeating_cover(cha
         {
             "type": "pic",
             "coverUrl": _MEDIA + cover_path if cover_path else None,
+            "displayParams": {"authorNameColor": "#dddddd", "detailAuthorNameColor": "#204060"},
             "assets": [
                 {"type": "image", "url": portrait, "width": 2118, "height": 2824},
                 {"type": "image", "coverUrl": _MEDIA + "post-image/v1/not-a-source.png"},
@@ -134,11 +137,36 @@ def test_channel_detail_keeps_illustrations_in_order_without_repeating_cover(cha
     (post,) = view.posts
     assert post.index == 7
     assert post.cover_url == (_MEDIA + expected_cover if expected_cover else None)
+    assert post.author_color == "#204060"
     assert [(image.source_url, image.preview_url, image.aspect_ratio) for image in post.illustrations] == [
         (portrait, _MEDIA + "post-image/v1/portrait-h1080.jpg", 0.75),
         (landscape, _MEDIA + "post-image/v1/landscape-w800.png", 2),
         (published, published, None),
     ]
+
+
+@pytest.mark.parametrize(
+    "cover_params",
+    [
+        ["unexpected"],
+        {"type": "text", "textColor": "#ffffff;display:none", "fontSize": 97},
+        {"type": "text", "textColor": {}, "fontSize": "64"},
+        {"type": "music", "textColor": "#ffffff", "fontSize": 64},
+    ],
+)
+def test_channel_ignores_invalid_text_cover_styles(channel_view, cover_params):
+    (post,) = channel_view(
+        {
+            "type": "text",
+            "title": "陆行舰短讯",
+            "coverParams": cover_params,
+            "displayParams": {"authorNameColor": "#888888", "detailAuthorNameColor": "red;display:none"},
+        },
+        detail=True,
+    ).posts
+
+    assert (post.title, post.cover_text_color, post.cover_font_size) == ("陆行舰短讯", None, None)
+    assert post.author_color == "#888888"
 
 
 def test_channel_preserves_whitespace_and_restores_structured_inline_format(channel_view):

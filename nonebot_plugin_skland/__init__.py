@@ -29,7 +29,7 @@ from . import hook as hook
 from .config import Config
 from . import tasks as tasks  # noqa: F401
 from .extras import extra_data
-from .matcher import CHANNEL_ILLUSTRATIONS_ARGOT, skland
+from .matcher import CHANNEL_AUDIO_ARGOT, CHANNEL_ILLUSTRATIONS_ARGOT, skland
 
 __plugin_meta__ = PluginMetadata(
     name="森空岛",
@@ -210,7 +210,7 @@ async def _(
 
 
 @skland.assign("channel")
-async def _(user_session: UserSession, session: async_scoped_session, bot: Bot, result: Arparma):
+async def _(user_session: UserSession, session: async_scoped_session, result: Arparma):
     """查看罗德岛动态频道。"""
     from .commands.channel import channel_handler
 
@@ -219,7 +219,6 @@ async def _(user_session: UserSession, session: async_scoped_session, bot: Bot, 
     await channel_handler(
         user_session,
         session,
-        bot,
         page_index=result.query("channel.page.page_index"),
         show_all=result.find("channel.all"),
         post_index=result.query("channel.index.post_index"),
@@ -233,6 +232,13 @@ async def _(event: ArgotEvent):
     from .commands.channel import send_channel_illustrations
 
     await send_channel_illustrations(event)
+
+
+@on_argot(CHANNEL_AUDIO_ARGOT)
+async def _(event: ArgotEvent):
+    from .commands.channel import send_channel_audio
+
+    await send_channel_audio(event)
 
 
 @skland.assign("gacha")

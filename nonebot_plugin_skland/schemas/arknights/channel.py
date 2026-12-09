@@ -137,6 +137,7 @@ _IMAGE_URL = re.compile(
     r"(?:\?[a-z0-9._~!$&*+,;=:@/?%\-]*)?(?:#[a-z0-9._~%-]*)?",
     re.IGNORECASE | re.ASCII,
 )
+_AUDIO_URL = re.compile(r"https://web\.hycdn\.cn(?:/[a-z0-9._~-]+)*/[a-z0-9._~-]+\.mp3", re.IGNORECASE | re.ASCII)
 # The official client recognizes these v1 profiles by path suffix, not deployment prefix.
 _V1_PROFILE = re.compile(r"/([^/]+)/v1/[^/]+$", re.IGNORECASE | re.ASCII)
 _EXISTING_RENDITION = re.compile(r"-([wh]\d+)$", re.IGNORECASE | re.ASCII)
@@ -154,6 +155,12 @@ def _image_match(url: str | None) -> re.Match[str] | None:
         return None
     path = image["path"]
     return None if "/./" in path or "/../" in path else image
+
+
+def channel_audio_url(url: str | None) -> str | None:
+    if url and _AUDIO_URL.fullmatch(url) and "/./" not in url and "/../" not in url:
+        return url
+    return None
 
 
 def _image_variant(image: re.Match[str], rendition: str, *, replace: bool = False) -> str | None:
@@ -332,6 +339,7 @@ class ArkChannelPostView:
     illustrations: tuple[ArkChannelIllustration, ...]
     cover_text_color: str | None = None
     cover_font_size: int | None = None
+    audio_url: str | None = None
 
     @classmethod
     def _from_post(cls, post: _ChannelPost, emojis: dict[str, str], *, index: int, detail: bool) -> ArkChannelPostView:
@@ -367,6 +375,7 @@ class ArkChannelPostView:
             illustrations=illustrations,
             cover_text_color=text_cover.textColor if text_cover else None,
             cover_font_size=text_cover.fontSize if text_cover else None,
+            audio_url=channel_audio_url(music.url) if detail and music else None,
         )
 
 

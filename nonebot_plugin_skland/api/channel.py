@@ -2,6 +2,7 @@
 
 import re
 import asyncio
+from io import BytesIO
 from typing import Any
 from collections.abc import Sequence
 
@@ -11,7 +12,12 @@ from nonebot.compat import type_validate_python
 
 from .login import SklandLoginAPI
 from ..exception import LoginException, RequestException
-from ..schemas.arknights.channel import ArkChannelPage, ArkChannelEmojis, channel_illustration_candidates
+from ..schemas.arknights.channel import (
+    ArkChannelPage,
+    ArkChannelEmojis,
+    channel_audio_url,
+    channel_illustration_candidates,
+)
 
 _CHANNEL_URL = "https://ak-webview.hypergryph.com/sub-server/communication-channel/api/"
 _PAGE_SIZE = 8
@@ -19,6 +25,7 @@ _IMAGE_PROBE_CONCURRENCY = 4
 # Bot adapters may fetch a remote image in full; bound it before handing off the URL.
 _IMAGE_SEND_MAX_BYTES = 5_000_000
 _IMAGE_MIME = re.compile(r"image/[a-z0-9][a-z0-9!#$&^_.+-]*")
+_AUDIO_SEND_MAX_BYTES = 10_000_000
 
 
 def _channel_data(response: httpx.Response, scope: str) -> dict[str, Any]:
@@ -175,3 +182,29 @@ async def resolve_ark_channel_illustrations(sources: Sequence[str]) -> list[str 
             return None
 
         return await asyncio.gather(*(resolve(source) for source in sources))
+
+
+async def download_ark_channel_audio(source: str) -> bytes | None:
+    if not (url := channel_audio_url(source)):
+        return None
+    try:
+        async with (
+            httpx.AsyncClient(follow_redirects=False, trust_env=False, timeout=10) as client,
+            client.stream("GET", url, headers={"Accept-Encoding": "identity"}) as response,
+        ):
+            content_type = response.headers.get("content-type", "").partition(";")[0].strip().lower()
+            if response.status_code != 200 or content_type != "audio/mpeg":
+                return None
+            length = response.headers.get("content-length", "")
+            if length and (
+                not length.isascii() or not length.isdecimal() or len(length) > 8 or int(length) > _AUDIO_SEND_MAX_BYTES
+            ):
+                return None
+            audio = BytesIO()
+            async for chunk in response.aiter_bytes():
+                if audio.tell() + len(chunk) > _AUDIO_SEND_MAX_BYTES:
+                    return None
+                audio.write(chunk)
+            return audio.getvalue() or None
+    except httpx.RequestError:
+        return None

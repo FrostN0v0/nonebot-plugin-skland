@@ -3,26 +3,26 @@
 from pathlib import PurePosixPath
 from urllib.parse import urlsplit
 
-from nonebot.adapters import Bot
+from nonebot.exception import ActionFailed
 from nonebot_plugin_user import UserSession
 from nonebot_plugin_alconna import UniMessage
 from nonebot_plugin_argot import Argot, ArgotEvent
 from nonebot_plugin_orm import async_scoped_session
+from nonebot_plugin_alconna.uniseg import SerializeFailed
 
 from ..config import config
 from ..exception import SklandException
 from ..render import render_ark_channel
 from .selection import check_user_character
-from ..matcher import CHANNEL_ILLUSTRATIONS_ARGOT
 from ..schemas.arknights.channel import ArkChannelView
-from ..api import get_ark_channel, resolve_ark_channel_illustrations
-from ..utils.message import send_reaction, send_paged_images, send_request_error
+from ..utils.message import send_reaction, send_request_error
+from ..matcher import CHANNEL_AUDIO_ARGOT, CHANNEL_ILLUSTRATIONS_ARGOT
+from ..api import get_ark_channel, download_ark_channel_audio, resolve_ark_channel_illustrations
 
 
 async def channel_handler(
     user_session: UserSession,
     session: async_scoped_session,
-    bot: Bot,
     *,
     page_index: int | None = None,
     show_all: bool = False,
@@ -78,20 +78,27 @@ async def channel_handler(
     view = ArkChannelView.from_page(
         page, emojis, page_index=source_page, favored=favored, offset=offset, detail=post_index is not None
     )
-    images = await render_ark_channel(view)
-    title = "我的赞" if favored else "罗德岛动态频道"
-    attachment = None
-    if post_index is not None:
-        title = f"{title} · 动态 #{post_index}"
-        attachment = Argot(
-            CHANNEL_ILLUSTRATIONS_ARGOT,
-            command="img",
-            expired_at=config.argot_expire,
-            extra={"sources": [illustration.source_url for illustration in view.posts[0].illustrations]},
+    message = UniMessage.image(raw=await render_ark_channel(view))
+    if view.detail:
+        post = view.posts[0]
+        message.append(
+            Argot(
+                CHANNEL_ILLUSTRATIONS_ARGOT,
+                command="img",
+                expired_at=config.argot_expire,
+                extra={"sources": [illustration.source_url for illustration in post.illustrations]},
+            )
         )
-    await send_paged_images(
-        images, platform=user_session.platform, bot_id=bot.self_id, title=title, attachment=attachment
-    )
+        if post.audio_url:
+            message.append(
+                Argot(
+                    CHANNEL_AUDIO_ARGOT,
+                    command="audio",
+                    expired_at=config.argot_expire,
+                    extra={"source": post.audio_url},
+                )
+            )
+    await message.send(reply_to=True)
     send_reaction(user_session, "done")
 
 
@@ -110,3 +117,14 @@ async def send_channel_illustrations(event: ArgotEvent) -> None:
         await event.target.send(UniMessage.image(url=url, name=name), fallback=False)
     if unavailable:
         await event.target.send(f"有 {unavailable} 张插图暂时无法发送")
+
+
+async def send_channel_audio(event: ArgotEvent) -> None:
+    audio = await download_ark_channel_audio(event.extra["source"])
+    if audio is None:
+        await event.target.send("这条动态的音频暂时无法获取")
+        return
+    try:
+        await event.target.send(UniMessage.audio(raw=audio, mimetype="audio/mpeg", name="频道音频.mp3"), fallback=False)
+    except (ActionFailed, SerializeFailed):
+        await event.target.send("当前平台无法发送这条音频")

@@ -700,7 +700,7 @@
   .ark-channel-brand > img { width: 32px; height: 34px; object-fit: contain; }
   .ark-channel-page-meta { display: grid; justify-items: end; gap: 1px; color: #262626; font-size: 12px; }
   .ark-channel-page-meta > strong { font-size: 14px; }
-  .ark-channel-page-subtitle { display: flex; gap: 10px; white-space: nowrap; }
+  .ark-channel-page-subtitle { white-space: nowrap; }
   .ark-channel-categories {
     display: flex;
     flex: none;
@@ -716,12 +716,11 @@
   .ark-channel-feed { --ark-channel-gap: 18px; position: relative; margin-top: 18px; }
   .ark-channel-feed > .ark-channel-card { position: absolute; left: 0; width: calc((100% - var(--ark-channel-gap)) / 2); }
   .ark-channel-feed > .ark-channel-card[data-column="1"] { right: 0; left: auto; }
-  .ark-channel-detail .ark-channel-feed > .ark-channel-card { width: 100%; }
+  .ark-channel-detail .ark-channel-feed > .ark-channel-card { position: static; width: 100%; }
   .ark-channel-card { min-width: 0; overflow: hidden; border-radius: 10px; background: #fff; }
   .ark-channel-card-bar { display: flex; align-items: center; justify-content: space-between; min-height: 22px; padding: 3px 10px; background: #fff; color: #747474; font: 10px/1 ArkChannelMono, Consolas, monospace; }
   .ark-channel-card-badges { display: flex; align-items: center; gap: 6px; }
   .ark-channel-card-index { color: #525f60; font-size: 12px; }
-  .ark-channel-continuation { color: #626262; }
   .ark-channel-new { padding: 2px 5px; border: 1px solid #3d8787; border-radius: 8px; color: #225d5d; }
   .ark-channel-visual { position: relative; min-width: 0; }
   .ark-channel-art { position: relative; overflow: hidden; width: 100%; min-height: 94px; max-height: 720px; aspect-ratio: var(--ark-channel-ratio, 741 / 509); background: #d7d7d7; container-type: inline-size; }
@@ -746,7 +745,6 @@
   .ark-channel-visual > .ark-channel-author { position: absolute; inset: 8px 32px auto 9px; color: #fff; }
   .ark-channel-visual > .ark-channel-author > span:not([style]) { text-shadow: 0 1px 3px #0008; }
   .ark-channel-copy { display: grid; align-content: start; gap: 6px; min-width: 0; padding: 6px 10px 12px; }
-  .ark-channel-copy:empty { display: none; }
   .ark-channel-copy > h2 { font-size: 16px; line-height: 1.4; font-weight: 700; }
   .ark-channel-copy > p { white-space: pre-wrap; }
   .ark-channel-centered { text-align: center; }

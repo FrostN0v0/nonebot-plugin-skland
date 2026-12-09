@@ -322,10 +322,12 @@ async def render_garrison_history(props: GarrisonView, *, show_all: bool = False
 
 
 ARK_CHANNEL_PAGE_WIDTH = 760
-ARK_CHANNEL_PAGE_HEIGHT = 1600
+_ARK_CHANNEL_SCALE = 1.5
+# Keep JPEGs below an 8,000px raster edge, allowing one CSS pixel for screenshot rounding.
+_ARK_CHANNEL_MAX_HEIGHT = int(8000 / _ARK_CHANNEL_SCALE) - 1
 
 
-async def render_ark_channel(view: ArkChannelView) -> list[bytes]:
+async def render_ark_channel(view: ArkChannelView) -> bytes:
     html = await template_to_html(
         template_path=str(TEMPLATES_DIR),
         template_name="ark_channel.html.jinja2",
@@ -337,20 +339,14 @@ async def render_ark_channel(view: ArkChannelView) -> list[bytes]:
         html,
         template_path=base_url,
         wait_until="load",
-        device_scale_factor=1.5,
+        device_scale_factor=_ARK_CHANNEL_SCALE,
         before_load=lambda page: page.set_default_timeout(timeout),
-        viewport={"width": ARK_CHANNEL_PAGE_WIDTH, "height": ARK_CHANNEL_PAGE_HEIGHT},
+        viewport={"width": ARK_CHANNEL_PAGE_WIDTH, "height": 1},
         base_url=base_url,
     ) as page:
         await wait_for_page_resources(page, timeout)
-        count = await page.evaluate("maxHeight => window.paginateArkChannel(maxHeight)", ARK_CHANNEL_PAGE_HEIGHT)
-        sheet = page.locator("#ark-channel-pages > .ark-channel-page")
-        images = []
-        for index in range(count):
-            await page.evaluate("index => window.showArkChannelPage(index)", index)
-            await wait_for_page_resources(page, timeout)
-            images.append(await sheet.screenshot(type="jpeg", quality=90, timeout=timeout))
-        return images
+        await page.evaluate("height => window.layoutArkChannel(height)", _ARK_CHANNEL_MAX_HEIGHT)
+        return await page.locator(".ark-channel-page").screenshot(type="jpeg", quality=90, timeout=timeout)
 
 
 async def render_ef_war_echoes(props: WarEchoesView) -> bytes:

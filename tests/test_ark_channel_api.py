@@ -312,3 +312,39 @@ async def test_channel_probes_sendable_illustrations_without_credentials_or_down
     assert probes.index(portrait) < probes.index(portrait_hd)
     assert 1 < peak < len(sources)
     assert all(stream.closed for stream in streams)
+
+
+@pytest.mark.parametrize(
+    ("status", "content_type", "length", "body", "expected"),
+    [
+        (200, "audio/mpeg", "6", b"ID3abc", b"ID3abc"),
+        (200, "audio/mpeg; charset=binary", None, b"ID3" + b"x" * 13, b"ID3" + b"x" * 13),
+        (302, "audio/mpeg", None, b"ID3abc", None),
+        (206, "audio/mpeg", None, b"ID3abc", None),
+        (200, "text/html", None, b"<html>", None),
+        (200, "audio/mpeg", "17", b"ID3abc", None),
+        (200, "audio/mpeg", None, b"ID3" + b"x" * 14, None),
+        (200, "audio/mpeg", None, b"", None),
+    ],
+)
+async def test_channel_downloads_only_bounded_official_audio(app, mocker, status, content_type, length, body, expected):
+    from nonebot_plugin_skland.api import channel
+
+    url = _CDN + "post-audio/v1/music.mp3"
+
+    def dispatch(request: httpx.Request):
+        assert str(request.url) == url
+        assert request.method == "GET"
+        assert not {"authorization", "cookie", "proxy-authorization", "referer", "range"}.intersection(request.headers)
+        headers = {"content-type": content_type, "location": "https://untrusted.test/music.mp3"}
+        if length is not None:
+            headers["content-length"] = length
+        return httpx.Response(status, stream=httpx.ByteStream(body), headers=headers)
+
+    client_type = httpx.AsyncClient
+    transport = httpx.MockTransport(dispatch)
+    mocker.patch.object(httpx, "AsyncClient", side_effect=lambda **kwargs: client_type(transport=transport, **kwargs))
+    mocker.patch.object(channel, "_AUDIO_SEND_MAX_BYTES", 16)
+
+    assert await channel.download_ark_channel_audio("https://web.hycdn.cn@untrusted.test/music.mp3") is None
+    assert await channel.download_ark_channel_audio(url) == expected

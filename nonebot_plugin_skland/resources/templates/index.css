@@ -1224,6 +1224,9 @@
   .rotate-\[21\.83deg\] {
     rotate: 21.83deg;
   }
+  .transform {
+    transform: var(--tw-rotate-x,) var(--tw-rotate-y,) var(--tw-rotate-z,) var(--tw-skew-x,) var(--tw-skew-y,);
+  }
   .grid-cols-2 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -5569,8 +5572,6 @@
     font-size: 14px;
   }
   .ark-channel-page-subtitle {
-    display: flex;
-    gap: 10px;
     white-space: nowrap;
   }
   .ark-channel-categories {
@@ -5618,6 +5619,7 @@
     left: auto;
   }
   .ark-channel-detail .ark-channel-feed > .ark-channel-card {
+    position: static;
     width: 100%;
   }
   .ark-channel-card {
@@ -5644,9 +5646,6 @@
   .ark-channel-card-index {
     color: #525f60;
     font-size: 12px;
-  }
-  .ark-channel-continuation {
-    color: #626262;
   }
   .ark-channel-new {
     padding: 2px 5px;
@@ -5783,9 +5782,6 @@
     min-width: 0;
     padding: 6px 10px 12px;
   }
-  .ark-channel-copy:empty {
-    display: none;
-  }
   .ark-channel-copy > h2 {
     font-size: 16px;
     line-height: 1.4;
@@ -5898,6 +5894,26 @@
   syntax: "*";
   inherits: false;
   initial-value: 0;
+}
+@property --tw-rotate-x {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-rotate-y {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-rotate-z {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-skew-x {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-skew-y {
+  syntax: "*";
+  inherits: false;
 }
 @property --tw-space-y-reverse {
   syntax: "*";
@@ -6138,6 +6154,11 @@
       --tw-translate-x: 0;
       --tw-translate-y: 0;
       --tw-translate-z: 0;
+      --tw-rotate-x: initial;
+      --tw-rotate-y: initial;
+      --tw-rotate-z: initial;
+      --tw-skew-x: initial;
+      --tw-skew-y: initial;
       --tw-space-y-reverse: 0;
       --tw-space-x-reverse: 0;
       --tw-divide-y-reverse: 0;

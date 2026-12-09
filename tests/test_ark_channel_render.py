@@ -53,9 +53,9 @@ async def capture_channel(app, monkeypatch, chromium, tiny_png):
         yield page
 
     async def capture(view):
-        images = await render.render_ark_channel(view)
+        image = await render.render_ark_channel(view)
         assert page is not None
-        return images, page
+        return image, page
 
     monkeypatch.setattr(render, "open_html_page", open_test_page)
     yield capture
@@ -63,23 +63,18 @@ async def capture_channel(app, monkeypatch, chromium, tiny_png):
         await page.close()
 
 
-async def show_sheet(page, index, image_bytes):
-    from nonebot_plugin_skland.image_cache import wait_for_page_resources
-
-    await page.evaluate("index => window.showArkChannelPage(index)", index)
-    await wait_for_page_resources(page, 5000)
-    sheet = page.locator("#ark-channel-pages > .ark-channel-page")
+async def inspect_long_image(page, image_bytes):
+    sheet = page.locator(".ark-channel-page")
     frame, boxes = await sheet.evaluate(
         """sheet => [sheet.getBoundingClientRect().toJSON(),
                       Array.from(sheet.querySelectorAll('article'), card => card.getBoundingClientRect().toJSON())]"""
     )
-    assert frame["width"] == 760
-    assert 0 < frame["height"] <= 1600
+    assert 0 < frame["width"] <= 760
     with Image.open(BytesIO(image_bytes)) as image:
         assert image.format == "JPEG"
-        assert image.width == 1140
+        assert image.width == pytest.approx(frame["width"] * 1.5, abs=2)
         assert image.height == pytest.approx(frame["height"] * 1.5, abs=2)
-        assert image.height <= 2400
+        assert image.height <= 8000
     for box in boxes:
         assert frame["left"] < box["left"] < box["right"] < frame["right"]
         assert frame["top"] < box["top"] < box["bottom"] < frame["bottom"]
@@ -89,16 +84,17 @@ async def show_sheet(page, index, image_bytes):
         assert horizontal or vertical
     # Glyph ink can overhang its line box, but must not cross a clipping boundary.
     assert await sheet.locator(".ark-channel-copy > *").evaluate_all(
-        """parts => parts.every(part => {
+        """(parts, scale) => parts.every(part => {
             const box = part.getBoundingClientRect();
             const card = part.closest('article').getBoundingClientRect();
             const style = getComputedStyle(part);
             return box.left >= card.left && box.top >= card.top &&
-                   Math.max(box.right, box.left + part.scrollWidth) <= card.right &&
-                   Math.max(box.bottom, box.top + part.scrollHeight) <= card.bottom &&
+                   Math.max(box.right, box.left + part.scrollWidth * scale) <= card.right &&
+                   Math.max(box.bottom, box.top + part.scrollHeight * scale) <= card.bottom &&
                    (style.overflowX === 'visible' || part.scrollWidth === part.clientWidth) &&
                    (style.overflowY === 'visible' || part.scrollHeight === part.clientHeight);
-        })"""
+        })""",
+        frame["width"] / 760,
     )
     return boxes
 
@@ -147,9 +143,8 @@ async def test_channel_screenshot_preserves_complete_posts_in_masonry(capture_ch
         offset=8,
     )
 
-    images, page = await capture_channel(view)
-    assert len(images) == 1
-    picture, text, music, _ = await show_sheet(page, 0, images[0])
+    image, page = await capture_channel(view)
+    picture, text, music, _ = await inspect_long_image(page, image)
     cards = page.locator("article")
     assert await cards.locator("h2").all_text_contents() == [unsafe_title, "随手记", "电台选曲", "未见过的媒体类型"]
     assert await cards.locator("header > span:first-child").all_text_contents() == ["Pic.", "Text.", "Music.", "Text."]
@@ -208,7 +203,7 @@ async def test_channel_screenshot_preserves_complete_posts_in_masonry(capture_ch
 
 
 @pytest.mark.asyncio
-async def test_channel_complete_list_packs_whole_cards_in_order_across_sheets(capture_channel):
+async def test_channel_complete_list_keeps_nine_posts_in_one_long_image(capture_channel):
     from nonebot.compat import type_validate_python
 
     from nonebot_plugin_skland.schemas.arknights.channel import ArkChannelPage, ArkChannelView, ArkChannelEmojis
@@ -221,7 +216,7 @@ async def test_channel_complete_list_packs_whole_cards_in_order_across_sheets(ca
             "coverUrl": f"{CDN}post/notice-{index}.png",
             "coverAspectRatio": 0.65,
         }
-        for index in range(1, 11)
+        for index in range(1, 10)
     ]
     view = ArkChannelView.from_page(
         type_validate_python(ArkChannelPage, {"posts": posts, "hasMore": False}),
@@ -230,31 +225,28 @@ async def test_channel_complete_list_packs_whole_cards_in_order_across_sheets(ca
         favored=False,
     )
 
-    images, page = await capture_channel(view)
-    assert len(images) > 1
+    image, page = await capture_channel(view)
+    await inspect_long_image(page, image)
+    with Image.open(BytesIO(image)) as rendered:
+        assert rendered.width == 1140
+        assert rendered.height > 2400
     cards = page.locator("article")
-    indices, titles, paragraphs = [], [], []
-    for sheet, image in enumerate(images):
-        await show_sheet(page, sheet, image)
-        assert await page.get_by_text("完整列表", exact=True).is_visible()
-        assert await page.get_by_text(f"第 {sheet + 1} / {len(images)} 张", exact=True).is_visible()
-        assert await page.get_by_role("list", name="动态分类").locator("[aria-current]").inner_text() == "全部"
-        indices.extend(await cards.locator(".ark-channel-card-index").all_text_contents())
-        titles.extend(await cards.locator("h2").all_text_contents())
-        paragraphs.extend(await cards.locator("p").all_text_contents())
-    assert indices == [f"#{i}" for i in range(1, 11)]
-    assert titles == [f"陆行舰短讯 {i}" for i in range(1, 11)]
-    assert paragraphs == [f"短讯正文 {i}" for i in range(1, 11)]
+    assert await page.get_by_text("完整列表", exact=True).is_visible()
+    assert await page.get_by_text("共 9 条", exact=True).is_visible()
+    assert await page.get_by_role("list", name="动态分类").locator("[aria-current]").inner_text() == "全部"
+    assert await cards.locator(".ark-channel-card-index").all_text_contents() == [f"#{i}" for i in range(1, 10)]
+    assert await cards.locator("h2").all_text_contents() == [f"陆行舰短讯 {i}" for i in range(1, 10)]
+    assert await cards.locator("p").all_text_contents() == [f"短讯正文 {i}" for i in range(1, 10)]
 
 
 @pytest.mark.asyncio
-async def test_channel_oversized_unbroken_rich_text_continues_without_losing_graphemes(capture_channel):
+async def test_channel_scales_excessive_height_without_clipping_long_text(capture_channel):
     from nonebot.compat import type_validate_python
 
     from nonebot_plugin_skland.schemas.arknights.channel import ArkChannelPage, ArkChannelView, ArkChannelEmojis
 
     grapheme = "é"
-    long_run = ("W" * 71 + grapheme * 2) * 62
+    long_run = ("W" * 71 + grapheme * 2) * 150
     tail = "还有最后一段，不要漏掉。"
     title = "一封写给博士的长信，其标题也不能被封面裁掉。" * 12
     post = {
@@ -270,31 +262,19 @@ async def test_channel_oversized_unbroken_rich_text_continues_without_losing_gra
         offset=11,
     )
 
-    images, page = await capture_channel(view)
-    assert len(images) >= 3
-    runs = []
-    headings = []
-    emoji_count = 0
-    for index, image in enumerate(images):
-        await show_sheet(page, index, image)
-        assert await page.locator("article .ark-channel-card-index").inner_text() == "#12"
-        assert await page.locator(".ark-channel-continuation").is_visible() == (index > 0)
-        headings.extend(await page.locator(".ark-channel-copy > h2").all_text_contents())
-        part = page.locator("p.ark-channel-centered .ark-channel-strike")
-        if await part.count():
-            assert await part.evaluate("el => [getComputedStyle(el).fontWeight, getComputedStyle(el).color]") == [
-                "700",
-                "rgb(94, 94, 94)",
-            ]
-            runs.extend(await part.all_text_contents())
-        emoji = page.locator('img[alt=":Pwly:"]')
-        if await emoji.count():
-            assert await emoji.evaluate("img => img.naturalWidth") > 0
-            emoji_count += 1
-    assert "".join(headings) == title
-    assert "".join(runs) == long_run
-    assert sum(run.count(grapheme) for run in runs) == long_run.count(grapheme)
-    assert emoji_count == 1
+    image, page = await capture_channel(view)
+    await inspect_long_image(page, image)
+    with Image.open(BytesIO(image)) as rendered:
+        assert rendered.width < 1140
+    assert await page.locator("article .ark-channel-card-index").inner_text() == "#12"
+    assert await page.locator(".ark-channel-copy > h2").inner_text() == title
+    part = page.locator("p.ark-channel-centered .ark-channel-strike")
+    assert await part.inner_text() == long_run
+    assert await part.evaluate("el => [getComputedStyle(el).fontWeight, getComputedStyle(el).color]") == [
+        "700",
+        "rgb(94, 94, 94)",
+    ]
+    assert await page.locator('img[alt=":Pwly:"]').evaluate("img => img.naturalWidth") > 0
     assert await page.get_by_text(tail, exact=True).is_visible()
 
 
@@ -324,36 +304,25 @@ async def test_channel_detail_shows_every_tall_illustration_once_without_croppin
         detail=True,
     )
 
-    images, page = await capture_channel(view)
-    assert len(images) >= 3
-    illustrations = []
-    texts = []
-    authors = []
-    for index, image in enumerate(images):
-        await show_sheet(page, index, image)
-        assert await page.get_by_text("动态详情", exact=True).is_visible()
-        assert await page.locator("article").count() == 1
-        assert await page.locator("article .ark-channel-card-index").inner_text() == "#15"
-        assert await page.locator("article .ark-channel-cover").count() == 0
-        if index == 0:
-            hero = await page.get_by_alt_text("插图 1", exact=True).bounding_box()
-            author = page.locator(".ark-channel-author")
-            profile = await author.bounding_box()
-            assert hero is not None
-            assert profile is not None
-            assert hero["x"] + hero["width"] < profile["x"]
-            assert hero["y"] < profile["y"] + profile["height"] < hero["y"] + hero["height"]
-            assert await author.locator("span").evaluate("el => getComputedStyle(el).color") == "rgb(32, 64, 96)"
-        texts.extend(await page.locator("article p").all_text_contents())
-        authors.extend(await page.locator(".ark-channel-author > span").all_text_contents())
-        illustrations.extend(
-            await page.locator(".ark-channel-illustration img").evaluate_all(
-                """images => images.map(img => [img.src, img.alt, img.naturalWidth, img.naturalHeight,
-                                               img.getBoundingClientRect().height, getComputedStyle(img).objectFit])"""
-            )
-        )
-    assert texts == prose
-    assert authors == ["絮雨"]
+    image, page = await capture_channel(view)
+    await inspect_long_image(page, image)
+    assert await page.get_by_text("动态详情", exact=True).is_visible()
+    assert await page.locator("article .ark-channel-card-index").all_text_contents() == ["#15"]
+    assert await page.locator("article .ark-channel-cover").count() == 0
+    hero = await page.get_by_alt_text("插图 1", exact=True).bounding_box()
+    author = page.locator(".ark-channel-author")
+    profile = await author.bounding_box()
+    assert hero is not None
+    assert profile is not None
+    assert hero["x"] + hero["width"] < profile["x"]
+    assert hero["y"] < profile["y"] + profile["height"] < hero["y"] + hero["height"]
+    assert await author.locator("span").evaluate("el => getComputedStyle(el).color") == "rgb(32, 64, 96)"
+    assert await author.locator("span").all_text_contents() == ["絮雨"]
+    assert await page.locator("article p").all_text_contents() == prose
+    illustrations = await page.locator(".ark-channel-illustration img").evaluate_all(
+        """images => images.map(img => [img.src, img.alt, img.naturalWidth, img.naturalHeight,
+                                       img.getBoundingClientRect().height, getComputedStyle(img).objectFit])"""
+    )
     assert [item[0] for item in illustrations] == [item.preview_url for item in view.posts[0].illustrations]
     assert [item[1] for item in illustrations] == [f"插图 {index}" for index in range(1, 7)]
     for _, _, width, height, painted_box_height, fit in illustrations:

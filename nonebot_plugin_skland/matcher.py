@@ -20,6 +20,7 @@ ns = Namespace("skland", disable_builtin_options=set())
 alc_config.namespaces["skland"] = ns
 
 CHANNEL_ILLUSTRATIONS_ARGOT = "skland_channel_illustrations"
+CHANNEL_AUDIO_ARGOT = "skland_channel_audio"
 
 
 def _role_option() -> Option:

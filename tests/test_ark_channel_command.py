@@ -3,11 +3,16 @@ import pytest
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("options", "source_page", "item_index", "offset"),
-    [({"page_index": 2}, 2, None, 8), ({"show_all": True}, None, None, 0), ({"post_index": 3}, None, 3, 2)],
+    ("options", "source_page", "item_index", "offset", "count"),
+    [
+        ({}, 1, None, 0, 8),
+        ({"page_index": 2}, 2, None, 8, 1),
+        ({"show_all": True}, None, None, 0, 9),
+        ({"post_index": 3}, None, 3, 2, 1),
+    ],
 )
 async def test_channel_uses_selected_accounts_token_after_releasing_session(
-    app, make_user_session, mocker, options, source_page, item_index, offset
+    app, make_user_session, mocker, options, source_page, item_index, offset, count
 ):
     from nonebot_plugin_orm import get_session
     from nonebot.compat import type_validate_python
@@ -52,16 +57,15 @@ async def test_channel_uses_selected_accounts_token_after_releasing_session(
                 True,
                 item_index,
             )
-            page = type_validate_python(
-                ArkChannelPage, {"posts": [{"id": "1", "type": "text", "content": "动态"}], "hasMore": False}
-            )
+            posts = [{"id": str(index), "type": "text", "content": "动态"} for index in range(count)]
+            page = type_validate_python(ArkChannelPage, {"posts": posts, "hasMore": source_page == 1})
             return page, ArkChannelEmojis(emojis={}), offset
 
         async def render(view):
             assert not session.in_transaction()
             assert (view.page_index, view.favored, view.detail) == (source_page, True, item_index is not None)
-            assert [post.index for post in view.posts] == [offset + 1]
-            return [b"channel-image", b"next-image"] if options.get("show_all") else [b"channel-image"]
+            assert [post.index for post in view.posts] == list(range(offset + 1, offset + count + 1))
+            return b"channel-image"
 
         async def send(message, **kwargs):
             assert not session.in_transaction()
@@ -71,17 +75,11 @@ async def test_channel_uses_selected_accounts_token_after_releasing_session(
         mocker.patch.object(channel, "get_ark_channel", new=load)
         mocker.patch.object(channel, "render_ark_channel", new=render)
         mocker.patch.object(UniMessage, "send", new=send)
-        await channel.channel_handler(
-            user_session, session, mocker.Mock(self_id="bot"), role_index=2, favored=True, **options
-        )
+        await channel.channel_handler(user_session, session, role_index=2, favored=True, **options)
 
         assert len(messages) == 1
-        if options.get("show_all"):
-            nodes = messages[0][Reference][0].children
-            assert [node.content[Image][0].raw for node in nodes] == [b"channel-image", b"next-image"]
-            assert [node.name for node in nodes] == ["我的赞 1/2", "我的赞 2/2"]
-        else:
-            assert messages[0][Image][0].raw == b"channel-image"
+        assert not messages[0].has(Reference)
+        assert messages[0][Image][0].raw == b"channel-image"
         assert [call.args[1] for call in reactions.call_args_list] == ["processing", "done"]
         default = await get_default_character(owner_id, "arknights", session)
         assert default is not None
@@ -138,7 +136,7 @@ async def test_channel_rejects_unavailable_pages_without_sending_an_image(
         mocker.patch.object(UniMessage, "send", new=send)
         if options.get("page_index") == 0:
             await session.rollback()
-        await channel.channel_handler(user_session, session, mocker.Mock(self_id="bot"), **options)
+        await channel.channel_handler(user_session, session, **options)
 
         assert len(messages) == 1
         assert expected_text in messages[0]
@@ -168,7 +166,7 @@ async def test_channel_rejects_invalid_options_before_auth(app, mocker, options,
 
     mocker.patch.object(UniMessage, "send", new=send)
     select_role = mocker.patch.object(channel, "check_user_character")
-    await channel.channel_handler(mocker.sentinel.user, mocker.sentinel.session, mocker.sentinel.bot, **options)
+    await channel.channel_handler(mocker.sentinel.user, mocker.sentinel.session, **options)
 
     assert len(messages) == 1
     assert expected in messages[0]
@@ -176,11 +174,13 @@ async def test_channel_rejects_invalid_options_before_auth(app, mocker, options,
 
 
 @pytest.mark.parametrize(
-    ("detail_sheets", "case"), [(1, "images"), (17, "images"), (1, "empty"), (1, "unavailable"), (1, "other-reply")]
+    ("case", "base_id"),
+    [
+        pytest.param(case, 20_000 + 10 * index, id=case)
+        for index, case in enumerate(("images", "empty", "unavailable", "other-reply", "audio", "audio-unavailable"))
+    ],
 )
-async def test_channel_detail_argot_sends_the_quoted_posts_illustrations(
-    app, mocker, monkeypatch, tmp_path, detail_sheets, case
-):
+async def test_channel_detail_replies_with_the_quoted_posts_media(app, mocker, monkeypatch, tmp_path, case, base_id):
     from nonebot import get_adapter
     from nonebot_plugin_user import params
     from nonebot_plugin_user.models import User
@@ -197,17 +197,21 @@ async def test_channel_detail_argot_sends_the_quoted_posts_illustrations(
     base = "https://web.hycdn.cn/arknights/communication_channel/post-image/v1/"
     first, second = f"{base}a.png", f"{base}b.png"
     hd = f"{base}b-h1440.png"
-    sources = [] if case == "empty" else [first, second]
+    is_audio = case.startswith("audio")
+    sources = [] if case == "empty" or is_audio else [first, second]
     art = [{"type": "image", "url": url} for url in sources]
+    audio_url = "https://web.hycdn.cn/arknights/communication_channel/audio/track.mp3"
+    audio_bytes = b"ID3\x04\x00\x00\x00\x00\x00\x00"
+    media = {"type": "music", "url": audio_url} if is_audio else {"type": "audio", "coverUrl": f"{base}audio.png"}
     page = type_validate_python(
         ArkChannelPage,
         {
             "hasMore": False,
             "posts": [
                 {
-                    "type": "pic",
+                    "type": "music" if is_audio else "pic",
                     "coverUrl": f"{base}cover.png",
-                    "assets": [*art, {"type": "audio", "coverUrl": f"{base}audio.png"}],
+                    "assets": [*art, media],
                 }
             ],
         },
@@ -218,8 +222,11 @@ async def test_channel_detail_argot_sends_the_quoted_posts_illustrations(
     load = mocker.patch.object(channel, "get_ark_channel", return_value=(page, ArkChannelEmojis(emojis={}), 2))
     resolved = [None, None] if case == "unavailable" else [first, hd]
     resolve = mocker.patch.object(channel, "resolve_ark_channel_illustrations", return_value=resolved)
-    sheets = [f"detail-{index}".encode() for index in range(1, detail_sheets + 1)]
-    mocker.patch.object(channel, "render_ark_channel", return_value=sheets)
+    detail = b"detail"
+    mocker.patch.object(channel, "render_ark_channel", return_value=detail)
+    download = mocker.patch.object(
+        channel, "download_ark_channel_audio", return_value=None if case == "audio-unavailable" else audio_bytes
+    )
     mocker.patch.object(channel, "send_reaction")
     mocker.patch.object(params, "get_user", return_value=User(id=901, name="channel-test"))
     mocker.patch.object(extension, "argot_data", [])
@@ -244,8 +251,10 @@ async def test_channel_detail_argot_sends_the_quoted_posts_illustrations(
             reply=reply,
         )
 
-    command = private_message(149, "/skland channel -i 3")
-    message_id = 987 if case == "other-reply" else (102 if detail_sheets > 1 else 101)
+    # Alconna caches incoming message contents by ID across test cases.
+    command = private_message(base_id, "/skland channel -i 3")
+    detail_id = base_id + 1
+    message_id = base_id + 2 if case == "other-reply" else detail_id
     reply = Reply(
         time=0,
         message_id=message_id,
@@ -254,58 +263,51 @@ async def test_channel_detail_argot_sends_the_quoted_posts_illustrations(
         sender=Sender(user_id=12345),
         message=Message(MessageSegment.image("detail.png")),
     )
-    event = private_message(150, "/img", reply)
+    event = private_message(base_id + 3, "/audio" if is_audio else "/img", reply)
     feedback = {
         "empty": "这条动态没有插图",
         "unavailable": "有 2 张插图暂时无法发送",
+        "audio-unavailable": "这条动态的音频暂时无法获取",
         "other-reply": "该暗语不存在或已过期",
     }
     recipient = {"message_type": "private", "user_id": 901}
+    detail_message = MessageSegment.reply(command.message_id) + MessageSegment.image(detail)
     try:
         async with app.test_matcher([skland, argot_cmd]) as ctx:
             bot = ctx.create_bot(base=Bot, adapter=get_adapter(Adapter), self_id="12345")
             # Run the real adapter send path so Argot is persisted by the outgoing API hook.
             monkeypatch.setattr(type(bot), "send", Bot.send)
+            api_calls = mocker.spy(ctx, "got_call_api")
             ctx.receive_event(bot, command)
-            if detail_sheets == 1:
-                ctx.should_call_api(
-                    "send_msg",
-                    {**recipient, "message": MessageSegment.reply(149) + MessageSegment.image(sheets[0])},
-                    result={"message_id": 101},
-                )
-            else:
-                for index, (start, end) in enumerate(((0, 16), (16, 17)), 101):
-                    nodes = Message(
-                        [
-                            MessageSegment.node_custom(
-                                12345,
-                                f"罗德岛动态频道 · 动态 #3 {i + 1}/17",
-                                Message(MessageSegment.image(sheets[i])),
-                            )
-                            for i in range(start, end)
-                        ]
-                    )
-                    ctx.should_call_api(
-                        "send_private_forward_msg", {"user_id": 901, "messages": nodes}, result={"message_id": index}
-                    )
+            ctx.should_call_api("send_msg", {**recipient, "message": detail_message}, result={"message_id": detail_id})
 
             ctx.receive_event(bot, event)
             if case == "images":
                 replies = [Message(MessageSegment.image(url)) for url in (first, hd)]
+            elif case == "audio":
+                replies = [Message(MessageSegment.record(audio_bytes))]
             elif case == "other-reply":
                 replies = [MessageSegment.reply(message_id) + MessageSegment.text(feedback[case])]
             else:
                 replies = [Message(feedback[case])]
-            for index, message in enumerate(replies, 200):
+            for index, message in enumerate(replies, base_id + 5):
                 ctx.should_call_api("send_msg", {**recipient, "message": message}, result={"message_id": index})
-            if case == "images" and detail_sheets == 1:
-                ctx.receive_event(bot, private_message(151, "原图", reply))
+            if case == "images":
+                ctx.receive_event(bot, private_message(base_id + 4, "原图", reply))
                 ctx.should_not_pass_rule(argot_cmd)
     finally:
         argot_cmd.command().shortcut("img", delete=True)
+        if is_audio:
+            argot_cmd.command().shortcut("audio", delete=True)
 
+    # Argot dispatch catches subscriber exceptions, including failed adapter assertions.
+    assert [call.kwargs["message"] for call in api_calls.call_args_list] == [detail_message, *replies]
     load.assert_awaited_once()
-    if case in ("empty", "other-reply"):
+    if is_audio:
+        download.assert_awaited_once_with(audio_url)
+    else:
+        download.assert_not_awaited()
+    if case in ("empty", "other-reply") or is_audio:
         resolve.assert_not_awaited()
     else:
         resolve.assert_awaited_once_with(sources)

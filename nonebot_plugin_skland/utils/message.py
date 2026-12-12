@@ -3,13 +3,16 @@
 import contextlib
 from pathlib import Path
 from typing import Literal
+from collections.abc import Sequence
 
 from nonebot import get_driver
 from nonebot_plugin_user import UserSession
-from nonebot_plugin_alconna import Text, Image, Segment, UniMessage, message_reaction
+from nonebot_plugin_alconna import Text, Image, Segment, CustomNode, UniMessage, message_reaction
 
 from ..exception import SklandException
 from .background import BackgroundImage
+
+_FORWARD_IMAGE_LIMIT = 16
 
 
 def build_background_argot_segment(background: BackgroundImage) -> Image | list[Segment]:
@@ -40,3 +43,20 @@ def send_reaction(
 async def send_request_error(error: SklandException) -> None:
     """Present API failures only at the interactive command boundary."""
     await UniMessage(f"接口请求失败,{error.args[0]}").send(at_sender=True)
+
+
+async def send_paged_images(
+    images: Sequence[bytes], *, platform: str, bot_id: str, title: str, forward_single: bool = False
+) -> None:
+    """Send ordered images, batching QQ forwards and quoting only the first message."""
+    count = len(images)
+    if platform == "QQClient" and (count > 1 or forward_single):
+        for start in range(0, count, _FORWARD_IMAGE_LIMIT):
+            nodes = [
+                CustomNode(bot_id, f"{title} {index + 1}/{count}", UniMessage.image(raw=images[index]))
+                for index in range(start, min(start + _FORWARD_IMAGE_LIMIT, count))
+            ]
+            await UniMessage.reference(*nodes).send(reply_to=start == 0)
+        return
+    for index, image in enumerate(images):
+        await UniMessage.image(raw=image).send(reply_to=index == 0)

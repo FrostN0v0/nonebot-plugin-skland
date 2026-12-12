@@ -259,7 +259,7 @@ Bot 同时安装并加载 [nonebot-plugin-picmenu-next](https://github.com/lgc-N
 
 `--role` 使用最新 `skland char` 卡片中对应游戏的角色序号，不是账号序号或玩家 UID；无需预先设置默认角色，只对本次命令生效。它只允许选择自己的绑定角色，序号无效时会提示重新查看卡片，不会回退到默认角色。裸数字仍表示 QQ 目标，不能用 `skland 2` 代替 `skland --role 2`。
 
-所有按角色执行的入口均支持 `-r` / `--role`：角色卡片、两游戏抽卡查询、战争回响、抽卡导入、方舟干员、肉鸽战绩与详情、卫戍战绩与详情、两游戏个人签到与签到状态。例：`sk gacha -r 2`、`sk efgacha -r 2`、`sk efwar -r 2`、`sk rogue -r 2`、`sk garrison -r 2`。绑定、解绑、账号管理、资源同步及超管全体签到不按单个游戏角色执行。
+所有按角色执行的入口均支持 `-r` / `--role`：角色卡片、两游戏抽卡查询、战争回响、抽卡导入、方舟干员、肉鸽战绩与详情、卫戍战绩与详情、罗德岛动态频道、两游戏个人签到与签到状态。例：`sk gacha -r 2`、`sk efgacha -r 2`、`sk efwar -r 2`、`sk rogue -r 2`、`sk garrison -r 2`。绑定、解绑、账号管理、资源同步及超管全体签到不按单个游戏角色执行。
 
 干员查询中，`-r` / `--role` 选择角色，`-ra` / `--rarity` 和 `6星` 等自然筛选词筛选星级。例如 `sk box -r 2 -ra 6` 查询第 2 个角色的六星干员。
 
@@ -398,6 +398,25 @@ Bot 同时安装并加载 [nonebot-plugin-picmenu-next](https://github.com/lgc-N
 </details>
 
 <details open>
+<summary><b>罗德岛动态频道</b></summary>
+
+| 指令 | 权限 | 说明 |
+| --- | --- | --- |
+| `skland channel [-r <序号>]` | 本人 | 以一张长图查看全部动态的首页（每页 8 条） |
+| `skland channel -f` | 本人 | 查看「我的赞」 |
+| `skland channel -a` | 本人 | 查看所选列表的全部动态，每 8 条一图，QQ 合并转发 |
+| `skland channel -p <页码>` | 本人 | 查看当前列表指定页，支持与 `-f` 组合 |
+| `skland channel -i <编号>` | 本人 | 按列表图上的编号查看正文和插图 |
+
+**快捷指令：** `动态频道`，例如 `动态频道 -a`、`动态频道 -f -i 2`。
+
+需要通过 token 或扫码绑定自己的方舟角色。`-a`、`-p`、`-i` 三选一；如果编号来自「我的赞」，查看详情时同样加 `-f`。频道只读，不会修改点赞或已读状态。
+
+回复 `-i` 发出的详情图并发送 **`/img`**，Bot 直接发送插图；源图无法发送时使用官方高清图。回复音乐帖的详情图并发送 **`/audio`**，Bot 直接发送音频。
+
+</details>
+
+<details open>
 <summary><b>🎰 抽卡记录</b></summary>
 
 | 指令                               | 权限 | 说明                   |
@@ -515,6 +534,7 @@ Bot 同时安装并加载 [nonebot-plugin-picmenu-next](https://github.com/lgc-N
 | `战绩详情`           | `skland rginfo`               | 查询战绩详情       |
 | `收藏战绩详情`       | `skland rginfo -f`            | 查询收藏战绩       |
 | `卫戍战绩`、`卫`     | `skland garrison`             | 查询卫戍协议生涯、战绩和单局详情 |
+| `动态频道`           | `skland channel`              | 查看本人的罗德岛动态频道 |
 | `方舟抽卡记录`       | `skland gacha -l 3`           | 查询抽卡记录       |
 | `导入抽卡记录`       | `skland import`               | 导入抽卡数据       |
 | `终末地抽卡记录`     | `skland efgacha`              | 获取、保存并展示最新记录 |

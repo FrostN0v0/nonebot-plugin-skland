@@ -39,6 +39,8 @@ from .endfield import WarEchoesView as WarEchoesView
 from .arknights import GachaResponse as GachaResponse
 from .binding import BoundRolesCard as BoundRolesCard
 from .binding import BoundRolesPlan as BoundRolesPlan
+from .arknights import ArkChannelPage as ArkChannelPage
+from .arknights import ArkChannelView as ArkChannelView
 from .arknights import GachaTitleInfo as GachaTitleInfo
 from .arknights import OperatorModule as OperatorModule
 from .arknights import OperatorRoster as OperatorRoster
@@ -50,6 +52,7 @@ from .arknights import ArkSignResponse as ArkSignResponse
 from .arknights import OperatorCatalog as OperatorCatalog
 from .binding import BindingCharacter as BindingCharacter
 from .endfield import EndfieldPoolType as EndfieldPoolType
+from .arknights import ArkChannelEmojis as ArkChannelEmojis
 from .arknights import OperatorMetadata as OperatorMetadata
 from .binding import BoundRoleCardItem as BoundRoleCardItem
 from .endfield import EfWeaponGachaInfo as EfWeaponGachaInfo
@@ -69,4 +72,5 @@ from .endfield import EfWeaponGachaResponse as EfWeaponGachaResponse
 from .binding import BindingAccountSnapshot as BindingAccountSnapshot
 from .endfield import EfGachaContentResponse as EfGachaContentResponse
 from .endfield import EndfieldWeaponPoolType as EndfieldWeaponPoolType
+from .arknights import ArkChannelIllustration as ArkChannelIllustration
 from .arknights import OperatorMetadataSnapshot as OperatorMetadataSnapshot

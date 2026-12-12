@@ -19,6 +19,9 @@ from nonebot_plugin_alconna import (
 ns = Namespace("skland", disable_builtin_options=set())
 alc_config.namespaces["skland"] = ns
 
+CHANNEL_ILLUSTRATIONS_ARGOT = "skland_channel_illustrations"
+CHANNEL_AUDIO_ARGOT = "skland_channel_audio"
+
 
 def _role_option() -> Option:
     return Option(
@@ -131,6 +134,15 @@ skland_command = Alconna(
         Option("-f|--favored", help_text="查询收藏战绩，编号在收藏列表内计算"),
         Option("-a|--all", help_text="显示所选列表的全部战绩，默认只显示首页"),
         help_text="查询卫戍协议生涯、战绩和单局详情",
+    ),
+    Subcommand(
+        "channel",
+        _role_option(),
+        Option("-f|--favored", help_text="查看我的赞"),
+        Option("-p|--page", Args["page_index", int], help_text="查看所选列表的指定页，首页为 1"),
+        Option("-a|--all", help_text="查看所选列表的全部可用动态"),
+        Option("-i|--index", Args["post_index", int], help_text="查看所选列表中对应编号的单条动态"),
+        help_text="查看本人的罗德岛动态频道",
     ),
     Subcommand(
         "gacha",

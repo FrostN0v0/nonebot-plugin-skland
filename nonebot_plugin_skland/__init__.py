@@ -21,14 +21,15 @@ require("nonebot_plugin_waiter")
 
 from nonebot_plugin_user import UserSession
 from nonebot_plugin_orm import async_scoped_session
+from nonebot_plugin_argot import ArgotEvent, on_argot
 from nonebot_plugin_alconna import At, Match, MsgId, Arparma, MsgTarget
 from nonebot_plugin_alconna.builtins.extensions import ReplyRecordExtension
 
 from . import hook as hook
 from .config import Config
-from .matcher import skland
 from . import tasks as tasks  # noqa: F401
 from .extras import extra_data
+from .matcher import CHANNEL_AUDIO_ARGOT, CHANNEL_ILLUSTRATIONS_ARGOT, skland
 
 __plugin_meta__ = PluginMetadata(
     name="森空岛",
@@ -206,6 +207,38 @@ async def _(
         favored=result.find("garrison.favored"),
         show_all=result.find("garrison.all"),
     )
+
+
+@skland.assign("channel")
+async def _(user_session: UserSession, session: async_scoped_session, result: Arparma):
+    """查看罗德岛动态频道。"""
+    from .commands.channel import channel_handler
+
+    if result.find("target"):
+        await skland.finish("动态频道仅支持查询本人的方舟角色")
+    await channel_handler(
+        user_session,
+        session,
+        page_index=result.query("channel.page.page_index"),
+        show_all=result.find("channel.all"),
+        post_index=result.query("channel.index.post_index"),
+        favored=result.find("channel.favored"),
+        role_index=result.query("channel.role.role_index"),
+    )
+
+
+@on_argot(CHANNEL_ILLUSTRATIONS_ARGOT)
+async def _(event: ArgotEvent):
+    from .commands.channel import send_channel_illustrations
+
+    await send_channel_illustrations(event)
+
+
+@on_argot(CHANNEL_AUDIO_ARGOT)
+async def _(event: ArgotEvent):
+    from .commands.channel import send_channel_audio
+
+    await send_channel_audio(event)
 
 
 @skland.assign("gacha")

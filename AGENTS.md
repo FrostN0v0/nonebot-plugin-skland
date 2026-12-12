@@ -8,7 +8,7 @@
 
 当前支持：
 
-- **明日方舟（Arknights）**：角色信息卡片、每日签到、肉鸽战绩与单局详情、卫戍协议生涯与单局战绩、抽卡记录查询、从小黑盒导入抽卡记录、方舟干员查询。
+- **明日方舟（Arknights）**：角色信息卡片、每日签到、肉鸽战绩与单局详情、卫戍协议生涯与单局战绩、罗德岛动态频道、抽卡记录查询、从小黑盒导入抽卡记录、方舟干员查询。
 - **明日方舟：终末地（Endfield）**：角色信息卡片、每日签到、战争回响战绩、抽卡记录查询与更新；抽卡统计支持角色池、武器池、新手池、常驻池、限定池、重构角色/武器池、联合寻访池。
 
 ## 技术栈与关键依赖
@@ -72,6 +72,7 @@ nonebot_plugin_skland/
 │   ├── __init__.py      # API 模块导出
 │   ├── request.py       # SklandAPI：森空岛/抽卡/终末地接口与签名逻辑
 │   ├── login.py         # SklandLoginAPI：token、cred、扫码登录相关接口
+│   ├── channel.py       # 罗德岛动态频道授权、游标分页与表情读取
 │   ├── resources.py     # 官方 Wiki 游客设备注册、短期签名与公开武器目录
 │   └── dId.py           # dId 获取逻辑（部分接口签名需要）
 ├── commands/
@@ -80,6 +81,7 @@ nonebot_plugin_skland/
 │   ├── bind.py          # token/cred/二维码确认式绑定与交互解绑
 │   ├── box.py           # 方舟干员查询、自然筛选与分页发送
 │   ├── card.py          # 明日方舟角色卡片查询
+│   ├── channel.py      # 本人方舟角色的动态频道长图
 │   ├── char.py          # 多账号角色总览、默认角色切换与逐账号同步
 │   ├── selection.py     # Shared game-aware role selection and overview feedback
 │   ├── gacha.py         # 明日方舟抽卡记录查询、分页、导入小黑盒记录
@@ -100,6 +102,7 @@ nonebot_plugin_skland/
 │   ├── help.py          # 帮助目录、可见项分组与编号投影
 │   ├── arknights/
 │   │   ├── card.py      # ArkCard 角色卡片结构
+│   │   ├── channel.py   # 动态频道响应、媒体与受限富文本投影
 │   │   ├── sign.py      # Arknights sign API response
 │   │   ├── game_data.py # 抽卡详情、官方干员目录与 PRTS 元数据快照结构
 │   │   ├── operator_query.py # Natural filters, aliases, and query validation
@@ -124,6 +127,7 @@ nonebot_plugin_skland/
     ├── images/          # 内置图片资源（背景、职业、稀有度、终末地素材、抽卡装饰等）
     └── templates/       # Jinja2 HTML 模板与生成的 CSS
         ├── ark_card.html.jinja2
+        ├── ark_channel.html.jinja2
         ├── operator_roster.html.jinja2
         ├── operator_roster_macros.html.jinja2
         ├── bound_roles.html.jinja2
@@ -185,6 +189,7 @@ skland char update [--all]
 skland sync [--img] [--data] [--force] [--update]
 skland rogue [target] [-r|--role <index>] [--topic <topic>]
 skland garrison [target] [-r|--role <index>] [-i|--index <record_index>] [-f|--favored] [-a|--all]
+skland channel [-r|--role <index>] [-f|--favored] [-a|--all | -p|--page <page> | -i|--index <index>]
 skland rginfo <id> [-r|--role <index>] [-f]
 skland gacha [target] [-r|--role <index>] [-b <begin>] [-l <limit>]
 skland import <url> [-r|--role <index>]
@@ -194,7 +199,7 @@ skland efgacha [target] [-r|--role <index>] [-b <begin>] [-l <limit>]
 skland efwar [target] [-r|--role <index>] [-s|--season <season>] [-w|--week <week>]
 ```
 
-内置快捷指令在 `hook.py` 启动时注册，并通过 `nonebot_plugin_alconna.command_manager` 持久化到插件缓存目录的 `shortcut.db`。当前包括：森空岛绑定、扫码绑定、森空岛解绑、森空岛角色、切换方舟角色、切换终末地角色、明日方舟签到、签到详情、全体签到、全体签到详情、各肉鸽主题、卫戍战绩、角色更新、全体角色更新、资源更新、战绩详情、收藏战绩详情、方舟抽卡记录、导入抽卡记录、方舟干员、终末地签到、终末地签到详情、终末地全体签到、终末地全体签到详情、`ef|zmd`、终末地抽卡记录、战争回响。启动加载缓存后会删除缓存中的“终末地抽卡更新”入口。
+内置快捷指令在 `hook.py` 启动时注册，并通过 `nonebot_plugin_alconna.command_manager` 持久化到插件缓存目录的 `shortcut.db`。当前包括：森空岛绑定、扫码绑定、森空岛解绑、森空岛角色、切换方舟角色、切换终末地角色、明日方舟签到、签到详情、全体签到、全体签到详情、各肉鸽主题、卫戍战绩、动态频道、角色更新、全体角色更新、资源更新、战绩详情、收藏战绩详情、方舟抽卡记录、导入抽卡记录、方舟干员、终末地签到、终末地签到详情、终末地全体签到、终末地全体签到详情、`ef|zmd`、终末地抽卡记录、战争回响。启动加载缓存后会删除缓存中的“终末地抽卡更新”入口。
 
 `森空岛角色` 精确匹配 `skland char`；`切换方舟角色 <index>` / `切换终末地角色 <index>` 分别映射到 `skland char set ark <index>` / `skland char set ef <index>`，使用 `fuzzy=True` 接收序号、`compact=False` 要求空格分隔，并沿用 Bot 的命令前缀。内置快捷指令在加载缓存后注册。
 
@@ -202,7 +207,7 @@ skland efwar [target] [-r|--role <index>] [-s|--season <season>] [-w|--week <wee
 
 ### 图片帮助
 
-- `extras.HELP_ENTRIES` 是帮助内容的单一来源，通过 `HelpEntry.to_menu_data()` 生成标准 `menu_data`；保留 26 项功能，管理项使用 `pmn_hidden`。`HELP_PREFIX` 从 Bot 的 `command_start` 选择一个可用前缀，暗语保持不带命令前缀。
+- `extras.HELP_ENTRIES` 是 27 项帮助内容的单一来源，通过 `HelpEntry.to_menu_data()` 生成标准 `menu_data`；管理项使用 `pmn_hidden`。`HELP_PREFIX` 从 Bot 的 `command_start` 选择一个可用前缀，暗语保持不带命令前缀。
 - `hook.startup()` 首先调用 `integrations.picmenu.register_picmenu_templates()`；只有 PicMenu Next 已加载时才 `require` 并导入其接口，未安装或未加载时不影响 Skland。注册幂等，不更改依赖、不替换全局首页、不启用 Alconna 全局帮助接管。
 - 插件声明 `pmn.template="skland"` 并开启功能模板继承，分别注册总览和通用详情回调；方舟干员通过 `pmn_template="skland_roster"` 使用同一详情模板的速查变体。
 - `schemas/help.py` 的 `HelpView` 只处理 PicMenu 实际传入的可见列表与功能正文，按当前列表生成用户可见编号后再分组；未知外部条目归入其他功能，无编号的 Alconna 临时帮助不编造序号。不修改共享菜单模型，也不从原目录恢复已过滤条目。
@@ -330,7 +335,7 @@ class Config(BaseModel):
 - `services/binding.py` 负责凭证和身份准备、确认快照复核及绑定/解绑的原子提交；`commands/bind.py` 只编排展示、waiter、扫码轮询与撤回。工作状态使用内部 dataclass，跨模块业务异常位于 `exception.py`。
 - `account.sync_account()` 使用普通凭证快照执行 API 请求，再重新读取账号并事务性同步角色/默认映射；不构造未持久化的 `SkUser` 充当临时凭证对象。同步保留仍有效的默认角色，清空指向已移除角色的默认映射，由用户重新选择；个人和全体角色更新共用此流程。
 - `skland char` 返回全部账号和角色；`skland char set <game> <index>` 按游戏独立序号切换插件默认角色，所有业务功能使用该角色所属账号的凭证。
-- 角色卡片、两游戏抽卡查询/更新、抽卡导入、干员查询、肉鸽及详情、卫戍战绩及详情、战争回响、两游戏个人签到及状态共 14 个入口统一支持 `-r` / `--role`。`matcher._role_option()` 为每个作用域构建独立选项，命令分发传入 `role_index`；各 handler 共用 `commands/selection.py` 的 `check_user_character(app_code=...)`，使用角色所属账号、不写 `CharacterDefault`、不要求已有默认角色，也不能临时选择他人的角色。`get_character_by_index()` 与 `char set` 共用 `get_user_characters()` 排序，无效序号不回退默认。
+- 角色卡片、两游戏抽卡查询/更新、抽卡导入、干员查询、肉鸽及详情、卫戍战绩及详情、罗德岛动态频道、战争回响、两游戏个人签到及状态共 15 个入口统一支持 `-r` / `--role`。`matcher._role_option()` 为每个作用域构建独立选项，命令分发传入 `role_index`；各 handler 共用 `commands/selection.py` 的 `check_user_character(app_code=...)`，使用角色所属账号、不写 `CharacterDefault`、不要求已有默认角色，也不能临时选择他人的角色。`get_character_by_index()` 与 `char set` 共用 `get_user_characters()` 排序，无效序号不回退默认。
 - `skland box -r` 用于角色序号，星级短选项为 `-ra`；`--rarity`、`rarity` 和自然筛选词均可筛选星级。示例和调用必须明确区分角色与星级选项，不能根据值猜测 `-r` 的用途。
 - 签到状态不带选角参数时保留本人全部角色结果；显式选角时按 owner 和角色主键共同过滤缓存，防止跨账号、跨用户混入。`--all` 为超管全体状态，与选角互斥；全体签到提交后展示状态时不读取已过期的 `UserSession.user`。
 - 肉鸽详情不带选角参数时使用引用图片的缓存数据；显式选角时获取所选角色的新数据，引用图片只提供主题，无引用时使用角色当前主题。肉鸽 API 读取后在渲染前提交凭证刷新；线索、背景等暗语继续沿用原卡片携带的数据。
@@ -467,6 +472,14 @@ Boss 头像由 `filters.ark_enemy_icon_url()` 按有效敌人 ID 拼接 `yuanyan
 - 列表与单局均展示领袖头像和名称，通过 `round_info_boss_icon.png` / `round_info_boss_icon_sp.png` 标识普通领袖 / 隐秘核心领袖，继续使用 `round_info_boss_bg*.png` 与 `round_info_boss_complete*.png` 原生框和击败标记。`GarrisonBoss.is_hidden`、`is_killed` 分别沿用 `isHidden`、`isKilled`，不解析显示文案选择素材，也不根据整局胜负推断击败状态。`tests/test_garrison_models.py` 覆盖历史身份、领袖状态、常用前五及稳定并列、策略徽标与胜负隔离、奖杯门槛、称号 `picId` 优先级及非法值、难度与未知阶级、盟约层数稳定排序和时间边界。
 - 生涯回归覆盖战绩的活动隔离与去重、策略胜率分母、盟约同局激活去重及零层、Boss 总数与隐秘子集、累计用时缺失／逆序、称号分类和六维缺失值。半身图回归固定验证官方角色身份资源，包含阿米娅职业形态，不用皮肤 helper 的返回值互相比较来掩盖错误路径。真实预览提供完整总览及完整单局图，检查六项统计的 3×2 布局、列表和详情的八人四列两排／九人五列两排、列表策略与回合并排且 Boss 位于下方、零至六件装备外层背景透明且不为间隙叠加黑底、槽位宽高相等且不溢出原面积、三件及以上装备列两端对齐且列间距均匀、纵向间距为零且没有占尺寸的 border 或内边距、普通灰色与升级金色内侧描边可见且不缩小图标、六件装备保持三列两行、角色及装备不丢失、列表干员和盟约尺寸不变、绿色外环与层数，以及全部图片／字体、金币零值和续页顺序；总模拟数继续取 `career` 的场次字段。
 
+### 罗德岛动态频道
+
+- `skland channel` / `动态频道` 只允许读取自己的方舟角色，默认只请求全部动态首页（每页 8 条）并直接发送一张长图；`-f` / `--favored` 选择「我的赞」，与 `-a` / `--all`、`-p` / `--page`、`-i` / `--index` 任意一种组合。编号从所选列表的首条开始，分页与单条查询共用编号；`-r` 沿用方舟角色序号。读取账号 token 和绑定 UID 后结束数据库读事务，不改默认角色或绑定记录。
+- `api/channel.py` 使用所属账号 token 申请官网授权，按绑定 UID 换 U8 token，再通过频道 `/api/auth/token` 换专用 Bearer。按 `hasMore` 跟随服务端游标，缺失或重复时失败，不返回部分列表；不根据游标存在推断还有后续。所选条目可由列表返回的完整正文和媒体直接展示，不另猜测详情接口。只访问读取所需接口，不写点赞或已读，不访问红点；异常不包含原文或凭证。
+- `-i` 详情图以 `Argot` 绑定 `/img`；有有效音乐资源时另绑 `/audio`，均沿用 `argot_expire`，只保存官方媒体地址，不保存账号凭证或重新查询频道。插图沿用无凭证、无重定向的 Range 校验，源图不通或超过 5 MB 时尝试 `h1440`，不将封面、头像或音频当作插图。音频只接收官方 CDN 的 HTTPS MP3，回复时无凭证、无重定向地下载 `audio/mpeg`，完整数据不超过 10 MB，交由适配器以音频段发送，不返回链接。
+- `schemas/arknights/channel.py` 投影作者、封面、插图、音频、受限富文本及官方表情，模板自动转义。列表保留官方 WebView 的白色字标、静态线框背景、双列瀑布流、封面渐隐和作者叠图；「全部」与「我的赞」在页头横排，双列卡片占满内容宽度。文字封面使用接口成品底图与受校验的标题色／字号，放不下的标题进入正文，不裁字。音乐帖的图内仍是静态封面。详情以约 60:40 展示首图和作者／正文，其余插图按顺序全宽展示，不裁切、不重复。Chromium 按完整内容排版，过高时截图前等比缩小。
+- `-a` 取齐所选列表后按原顺序每 8 条排成一张 JPEG，末图保留余数，不把单帖拆到两图，帖子的编号不随图片分页重置。与卫戍共用 `utils.message.send_paged_images()`：QQClient 合并转发（频道 `-a` 仅一页也转发），其他平台逐图发送。`-p` 仍按官方游标选页，`-i` 详情仍直接发一张带暗语的长图。
+
 ### 渲染系统
 
 渲染入口在 `render.py`。一般模板沿用 `cached_template_to_pic()`；终末地抽卡通过 `compact.open_html_page()` 建立自定义页面，业务模块负责资源就绪等待与 DOM 分页。普通截图和自定义页面均沿用全局 `render_timeout`。
@@ -478,6 +491,7 @@ Boss 头像由 `filters.ark_enemy_icon_url()` 按有效敌人 ID 拼接 `yuanyan
 主要函数：
 
 - `render_ark_card()`：明日方舟角色卡片。
+- `render_ark_channel()`：渲染一页罗德岛动态列表或一条详情，返回一张 JPEG 长图。
 - `render_bound_roles_card()`：多账号角色总览、绑定确认和解绑选择/确认卡片。
 - `render_operator_roster()`：方舟干员 Half 网格长图。
 - `render_ef_card()`：终末地角色卡片，支持 `show_all` 和 `simple` 背景。
@@ -590,7 +604,9 @@ uv run pytest -s tests/test_skland_api.py
 - `tests/test_multi_account_migration.py` 覆盖旧结构升级、数据保护检查、生成主键和不可表示数据的 downgrade 拒绝。
 - `tests/test_bind.py` 覆盖 token/cred 确认式新增/更新、取消/超时零写入、确认期间状态变化，以及真实 UserSession 下选择性/全量解绑的双 waiter 和提交后反馈。
 - `tests/test_sign.py` 覆盖多账号同名/同 UID 角色、角色所属凭证、签到缓存 list 结构、缓存截断或结构损坏时的状态反馈、序号选角和默认不变，以及签到/状态的 `--role`/`--all` 冲突、状态 owner/角色联合过滤、空结果和全体状态的 ORM 过期边界。
-- `tests/test_role_selection.py` 覆盖全部 14 个选角入口的长短选项、`-r` / `-ra` 冲突隔离、旧 UID 语法拒绝、更新开关保留，以及存在默认角色时无效序号的真实 matcher 分发，确保没有回退默认和外部数据访问。
+- `tests/test_role_selection.py` 覆盖全部 15 个选角入口的长短选项、`-r` / `-ra` 冲突隔离、旧 UID 语法拒绝、更新开关保留，以及存在默认角色时无效序号的真实 matcher 分发，确保没有回退默认和外部数据访问。
+- `tests/test_ark_channel_api.py`、`tests/test_ark_channel_models.py` 覆盖角色授权、完整游标分页、全局编号、插图原图及高清替代、音频类型和大小限制、媒体 URL 限制、正文表情与富文本。`tests/test_skland_api.py::TestRealAPI::test_ark_channel` 可用当前测试账号读取真实首页，不输出原文或凭证。
+- `tests/test_ark_channel_command.py` 覆盖本人选角、释放读事务、互斥选项、默认首页 8 条、全量每 8 条一图及 QQ 发送模式，并通过 OneBot 普通详情图验证 `/img`、`/audio` 的实际 matcher 和媒体段；`tests/test_ark_channel_render.py` 用 Chromium 验证全宽双列、文字封面与超长正文、九条动态分成 8＋1 且编号连续、详情首图与正文并排和插图完整性。
 - `tests/test_war_echoes.py` 覆盖评级投影、荣勋累计、用户信息、当前/指定/相对赛季轮换选择、最高已通关难度和命令提交后渲染发送。
 - `tests/test_garrison_api.py`、`tests/test_garrison_models.py` 覆盖卫戍无转换头的 JSON/模型边界、鉴权错误优先级与错误脱敏、空记录、战绩/收藏编号、跨版本投影、缺元数据保留阵容及生涯统计；素材回归验证包内固定图和称号路径、未知敌人 ID 仍可取图、空身份、代理与 ID 编码，以及跨活动头像隔离。区服回归验证渠道 ID 优先于旧区服名称及未知渠道回退。`tests/test_garrison_command.py` 覆盖跨账号临时选角、刷新持久化、默认角色不变、提交后渲染发送、失败不标完成、空收藏不回退，以及实际模板的默认首页、`-a` / `--all` 全部分页、收藏范围、跨首页单局编号、统计不截断、昵称转义及旧活动选项拒绝；发送回归覆盖 16/17/32/33 张图片的分批边界、完整顺序、全局页码，以及后续批次失败时不再继续发送且不标记完成。`tests/test_skland_api.py::TestRealAPI::test_garrison` 可单独读取当前真实赛季与战绩，不输出玩家或凭证。
 - `tests/test_rogue_info.py` 覆盖战绩详情编号 0、负数、越界、列表为空及收藏不回退最近战绩，引用图片与 `-r` 两条路径一致。

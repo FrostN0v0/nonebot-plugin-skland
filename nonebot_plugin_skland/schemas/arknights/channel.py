@@ -69,7 +69,7 @@ class _ChannelTextCoverParams(BaseModel):
 
 
 class _ChannelPost(BaseModel):
-    id: str | None = None
+    id: StrictStr | None = None
     type: str | None = None
     title: str | None = None
     content: str | None = None
@@ -337,14 +337,16 @@ class ArkChannelPostView:
     is_new: bool
     likes: tuple[str, ...]
     music_title: str
-    index: int
+    index: int | None
     illustrations: tuple[ArkChannelIllustration, ...]
     cover_text_color: str | None = None
     cover_font_size: int | None = None
     audio_url: str | None = None
 
     @classmethod
-    def _from_post(cls, post: _ChannelPost, emojis: dict[str, str], *, index: int, detail: bool) -> ArkChannelPostView:
+    def _from_post(
+        cls, post: _ChannelPost, emojis: dict[str, str], *, index: int, detail: bool, push: bool
+    ) -> ArkChannelPostView:
         kind: Literal["pic", "text", "music"] = "text"
         music = None
         if post.type == "pic":
@@ -369,11 +371,11 @@ class ArkChannelPostView:
             author_name=_text(author.name if author else None),
             avatar_url=_image_url(author.avatar if author else None, "w96"),
             author_color=author_color,
-            favorite=bool(post.isFavorited),
-            is_new=bool(post.isNew),
-            likes=tuple(name for person in post.likedBy or () if (name := _text(person.name))),
+            favorite=not push and bool(post.isFavorited),
+            is_new=not push and bool(post.isNew),
+            likes=() if push else tuple(name for person in post.likedBy or () if (name := _text(person.name))),
             music_title=_text(music.name if music else None),
-            index=index,
+            index=None if push else index,
             illustrations=illustrations,
             cover_text_color=text_cover.textColor if text_cover else None,
             cover_font_size=text_cover.fontSize if text_cover else None,
@@ -388,6 +390,7 @@ class ArkChannelView:
     has_more: bool
     favored: bool
     detail: bool = False
+    push: bool = False
 
     @classmethod
     def from_page(
@@ -399,16 +402,18 @@ class ArkChannelView:
         favored: bool,
         offset: int = 0,
         detail: bool = False,
+        push: bool = False,
     ) -> ArkChannelView:
         return cls(
             posts=tuple(
-                ArkChannelPostView._from_post(post, emojis.emojis, index=index, detail=detail)
+                ArkChannelPostView._from_post(post, emojis.emojis, index=index, detail=detail, push=push)
                 for index, post in enumerate(page.posts, start=offset + 1)
             ),
             page_index=page_index,
             has_more=page.hasMore,
             favored=favored,
             detail=detail,
+            push=push,
         )
 
     def full_list_pages(self) -> Iterator[ArkChannelView]:

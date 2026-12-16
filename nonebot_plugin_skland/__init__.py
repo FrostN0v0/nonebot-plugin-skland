@@ -210,8 +210,30 @@ async def _(
 
 
 @skland.assign("channel")
-async def _(user_session: UserSession, session: async_scoped_session, result: Arparma):
-    """查看罗德岛动态频道。"""
+async def _(
+    user_session: UserSession,
+    session: async_scoped_session,
+    result: Arparma,
+    bot: Bot,
+    msg_target: MsgTarget,
+    is_superuser: bool = Depends(SuperUser()),
+):
+    """查看罗德岛动态频道或管理订阅。"""
+    if actions := result.subcommands["channel"].subcommands:
+        from .commands.channel_subscription import channel_subscription_handler
+
+        action = next(iter(actions))
+        await channel_subscription_handler(
+            user_session,
+            session,
+            bot,
+            msg_target,
+            action,
+            is_superuser=is_superuser,
+            role_index=result.query(f"channel.{action}.role.role_index"),
+        )
+        return
+
     from .commands.channel import channel_handler
 
     if result.find("target"):

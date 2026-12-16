@@ -18,8 +18,9 @@ def channel_api(app, mocker):
 
     client_type = httpx.AsyncClient
 
-    def install(respond, *, grant_error=False):
+    def install(respond, *, grant_error=False, credentials=None, fail_at=None, failure=None):
         exchanges = []
+        expected = credentials or {"uid": "selected-uid", "access_token": "account-secret"}
 
         def dispatch(request: httpx.Request):
             host, path = request.url.host, request.url.path
@@ -29,9 +30,11 @@ def channel_api(app, mocker):
                 assert "Authorization" not in request.headers
                 assert json.loads(request.content) == {
                     "appCode": "be36d44aa36bfb5b",
-                    "token": "account-secret",
+                    "token": expected["access_token"],
                     "type": 1,
                 }
+                if fail_at == "grant":
+                    return failure
                 if grant_error:
                     return httpx.Response(200, json={"status": 1, "msg": "account-secret rejected"})
                 return httpx.Response(200, json={"status": 0, "data": {"token": "web-secret"}})
@@ -39,7 +42,9 @@ def channel_api(app, mocker):
                 exchanges.append("role")
                 assert request.method == "POST"
                 assert "Authorization" not in request.headers
-                assert json.loads(request.content) == {"uid": "selected-uid", "token": "web-secret"}
+                assert json.loads(request.content) == {"uid": expected["uid"], "token": "web-secret"}
+                if fail_at == "role":
+                    return failure
                 return httpx.Response(200, json={"status": 0, "data": {"token": "u8-secret"}})
             assert host == "ak-webview.hypergryph.com"
             endpoint = path.removeprefix("/sub-server/communication-channel/api/")
@@ -48,6 +53,8 @@ def channel_api(app, mocker):
                 assert request.method == "POST"
                 assert "Authorization" not in request.headers
                 assert json.loads(request.content) == {"token": "u8-secret"}
+                if fail_at == "channel":
+                    return failure
                 return _envelope({"accessToken": "channel-secret"})
             assert request.method == "GET"
             assert endpoint in ("posts", "emojis")
@@ -218,6 +225,187 @@ async def test_channel_read_errors_never_include_credentials(channel_api, failur
         await call()
     assert "secret" not in str(error.value)
     assert "example.com" not in str(error.value)
+
+
+@pytest.fixture
+def poll(channel_api):
+    from nonebot_plugin_skland.api.channel import ChannelFeedClient
+
+    feed = ChannelFeedClient()
+
+    async def fetch(known_ids=None):
+        return await feed.fetch(uid="selected-uid", access_token="account-secret", known_ids=known_ids)
+
+    return fetch
+
+
+@pytest.mark.asyncio
+async def test_feed_reads_all_pages_and_fetches_emojis_only_for_new_ids(channel_api, poll):
+    install, _ = channel_api
+    reads = []
+
+    def respond(endpoint, params):
+        if endpoint == "emojis":
+            reads.append(endpoint)
+            return _envelope({"emojis": {"smile": _CDN + "emojis/v1/smile.png"}})
+        assert params["category"] == "all"
+        assert params["limit"] == "8"
+        cursor = params.get("cursor")
+        reads.append(cursor)
+        if cursor is None:
+            return _envelope({"posts": [{"id": "old", "title": "first"}], "hasMore": True, "nextCursor": "a +/="})
+        if cursor == "a +/=":
+            return _envelope({"posts": [], "hasMore": True, "nextCursor": "last"})
+        assert cursor == "last"
+        return _envelope({"posts": [{"id": "old"}, {"id": "new"}, {"id": "new"}], "hasMore": False})
+
+    exchanges = install(respond)
+    for known_ids in (None, {"old", "new"}, {"old"}, set()):
+        page, emojis = await poll(known_ids)
+        assert [(post.id, post.title) for post in page.posts] == [("old", "first"), ("new", None)]
+        assert not page.hasMore
+        assert page.nextCursor is None
+        assert ("smile" in emojis.emojis) is (known_ids is not None and "new" not in known_ids)
+    pages = [None, "a +/=", "last"]
+    assert reads == pages * 3 + ["emojis", *pages, "emojis"]
+    assert exchanges == ["grant", "role", "channel"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "last",
+    [
+        {"posts": [{}], "hasMore": False},
+        {"posts": [{"id": ""}], "hasMore": False},
+        {"posts": [{"id": "  "}], "hasMore": False},
+        {"posts": [{"id": True}], "hasMore": False},
+        {"posts": [], "hasMore": True},
+        {"posts": [], "hasMore": True, "nextCursor": "again"},
+        {"posts": []},
+    ],
+)
+async def test_feed_rejects_incomplete_snapshots_before_emojis(channel_api, poll, last):
+    from nonebot_plugin_skland.exception import RequestException
+
+    install, _ = channel_api
+
+    def respond(endpoint, params):
+        assert endpoint == "posts"
+        if "cursor" not in params:
+            return _envelope({"posts": [{"id": "partial"}], "hasMore": True, "nextCursor": "again"})
+        return _envelope(last)
+
+    install(respond)
+    with pytest.raises(RequestException):
+        await poll(set())
+
+
+@pytest.mark.asyncio
+async def test_feed_does_not_share_manual_bearers_or_reuse_previous_credentials(channel_api):
+    from nonebot_plugin_skland.api.channel import ChannelFeedClient
+
+    install, manual = channel_api
+    feed = ChannelFeedClient()
+    credentials = {"uid": "selected-uid", "access_token": "account-secret"}
+
+    def respond(endpoint, params):
+        assert endpoint == "posts"
+        return _envelope({"posts": [], "hasMore": False})
+
+    exchanges = install(respond, credentials=credentials)
+    await feed.fetch(**credentials, known_ids=None)
+    await manual()
+    await manual()
+    await feed.fetch(**credentials, known_ids=set())
+    assert exchanges == ["grant", "role", "channel"] * 3
+    for field, value in (("uid", "other-uid"), ("access_token", "new-secret"), ("access_token", "account-secret")):
+        exchanges.clear()
+        credentials[field] = value
+        await feed.fetch(**credentials, known_ids=set())
+        assert exchanges == ["grant", "role", "channel"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("expired_at", ["second", "emojis"])
+async def test_feed_restarts_from_first_page_after_expiry(channel_api, poll, expired_at):
+    install, _ = channel_api
+    reads = []
+
+    def respond(endpoint, params):
+        stage = params.get("cursor", "first") if endpoint == "posts" else "emojis"
+        reads.append(stage)
+        if stage == expired_at and reads.count(stage) == 1:
+            return httpx.Response(200, json={"code": 1001, "msg": "channel-secret expired"})
+        if stage == "emojis":
+            return _envelope({"emojis": {}})
+        if stage == "second":
+            return _envelope({"posts": [], "hasMore": False})
+        return _envelope({"posts": [{"id": str(reads.count("first"))}], "hasMore": True, "nextCursor": "second"})
+
+    exchanges = install(respond)
+    page, _ = await poll(set())
+    assert [post.id for post in page.posts] == ["2"]
+    cycle = ["first", "second", "emojis"]
+    assert reads == cycle[: cycle.index(expired_at) + 1] + cycle
+    assert exchanges == ["grant", "role", "channel"] * 2
+
+
+@pytest.mark.asyncio
+async def test_feed_replaces_cached_bearer_only_once_and_discards_rejected_replacement(channel_api, poll):
+    from nonebot_plugin_skland.exception import LoginException
+
+    install, _ = channel_api
+    responses = iter([200, 401, 401, 200])
+
+    def respond(endpoint, params):
+        if next(responses) == 401:
+            return httpx.Response(401, text="channel-secret expired")
+        return _envelope({"posts": [], "hasMore": False})
+
+    exchanges = install(respond)
+    await poll()
+    with pytest.raises(LoginException) as error:
+        await poll()
+    assert "secret" not in str(error.value)
+    assert exchanges == ["grant", "role", "channel"] * 2
+    await poll()
+    assert exchanges == ["grant", "role", "channel"] * 3
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stage", ["grant", "role", "channel", "posts"])
+@pytest.mark.parametrize("failure", ["rejection", "rate-limit", "server", "invalid-json", "malformed"])
+async def test_feed_separates_rejection_from_service_and_protocol_errors(channel_api, poll, stage, failure):
+    from nonebot_plugin_skland.exception import LoginException, RequestException
+
+    install, _ = channel_api
+    status = {"rate-limit": 429, "server": 503}.get(failure, 200)
+    payload = {"status": 1, "code": 1001, "msg": "account-secret"}
+    if failure == "malformed":
+        payload = {"status": False, "code": False, "data": {"token": "account-secret"}}
+    response = httpx.Response(status, text="account-secret" if failure == "invalid-json" else json.dumps(payload))
+    exchanges = install(lambda *_: response, fail_at=stage, failure=response)
+    expected = LoginException if failure == "rejection" else RequestException
+    with pytest.raises(expected) as error:
+        await poll()
+    assert "secret" not in str(error.value)
+    assert exchanges.count("grant") == (2 if stage == "posts" and failure == "rejection" else 1)
+
+
+@pytest.mark.asyncio
+async def test_feed_transport_error_does_not_leak_or_refresh_credentials(channel_api, poll):
+    from nonebot_plugin_skland.exception import RequestException
+
+    install, _ = channel_api
+
+    def respond(endpoint, params):
+        raise httpx.ReadTimeout("channel-secret")
+
+    exchanges = install(respond)
+    with pytest.raises(RequestException) as error:
+        await poll()
+    assert "secret" not in str(error.value)
+    assert exchanges == ["grant", "role", "channel"]
 
 
 class _UnreadImageBody(httpx.AsyncByteStream):

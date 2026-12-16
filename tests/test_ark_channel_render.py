@@ -330,3 +330,32 @@ async def test_channel_detail_shows_every_tall_illustration_once_without_croppin
         assert (width, height) == (20, 100)
         assert 400 < painted_box_height <= 565
         assert fit == "contain"
+
+
+@pytest.mark.parametrize("detail", [True, False])
+async def test_push_hides_personal_activity_without_changing_manual_views(capture_channel, detail):
+    from nonebot.compat import type_validate_python
+
+    from nonebot_plugin_skland.schemas.arknights.channel import ArkChannelPage, ArkChannelView, ArkChannelEmojis
+
+    post = {
+        "type": "text",
+        "content": "公开短讯",
+        "author": {"name": "频道作者"},
+        "likedBy": [{"name": "私人点赞名单"}],
+        "isNew": True,
+        "isFavorited": True,
+    }
+    data = type_validate_python(ArkChannelPage, {"hasMore": False, "posts": [post]})
+    for push in (True, False):
+        view = ArkChannelView.from_page(data, ArkChannelEmojis(), page_index=1, favored=False, detail=detail, push=push)
+        _, page = await capture_channel(view)
+        assert await page.get_by_text("公开短讯", exact=True).is_visible()
+        assert await page.get_by_text("频道作者", exact=True).is_visible()
+        assert await page.locator(".ark-channel-page-meta strong").inner_text() == (
+            "最新动态" if push else ("动态详情" if detail else "第 1 页")
+        )
+        assert await page.get_by_text("我的赞", exact=True).count() == int(not push and not detail)
+        for selector in (".ark-channel-new", ".ark-channel-card-index", ".ark-channel-likes", "img[alt='已点赞']"):
+            assert await page.locator(selector).count() == int(not push)
+        assert await page.get_by_text("私人点赞名单", exact=True).count() == int(not push)

@@ -4,18 +4,17 @@ from pathlib import PurePosixPath
 from urllib.parse import urlsplit
 
 from nonebot.exception import ActionFailed
+from nonebot_plugin_argot import ArgotEvent
 from nonebot_plugin_user import UserSession
 from nonebot_plugin_alconna import UniMessage
-from nonebot_plugin_argot import Argot, ArgotEvent
 from nonebot_plugin_orm import async_scoped_session
 from nonebot_plugin_alconna.uniseg import SerializeFailed
 
-from ..config import config
 from ..exception import SklandException
 from ..render import render_ark_channel
 from .selection import check_user_character
 from ..schemas.arknights.channel import ArkChannelView
-from ..matcher import CHANNEL_AUDIO_ARGOT, CHANNEL_ILLUSTRATIONS_ARGOT
+from ..services.channel_push import channel_detail_argots
 from ..utils.message import send_reaction, send_paged_images, send_request_error
 from ..api import get_ark_channel, download_ark_channel_audio, resolve_ark_channel_illustrations
 
@@ -94,24 +93,7 @@ async def channel_handler(
 async def _send_channel_page(view: ArkChannelView) -> None:
     message = UniMessage.image(raw=await render_ark_channel(view))
     if view.detail:
-        post = view.posts[0]
-        message.append(
-            Argot(
-                CHANNEL_ILLUSTRATIONS_ARGOT,
-                command="img",
-                expired_at=config.argot_expire,
-                extra={"sources": [illustration.source_url for illustration in post.illustrations]},
-            )
-        )
-        if post.audio_url:
-            message.append(
-                Argot(
-                    CHANNEL_AUDIO_ARGOT,
-                    command="audio",
-                    expired_at=config.argot_expire,
-                    extra={"source": post.audio_url},
-                )
-            )
+        message.extend(channel_detail_argots(view.posts[0]))
     await message.send(reply_to=True)
 
 

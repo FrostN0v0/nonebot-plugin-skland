@@ -2,6 +2,7 @@
 
 from arclet.alconna import config as alc_config
 from nonebot_plugin_argot import ArgotExtension
+from arclet.alconna import Arparma, ArparmaBehavior
 from nonebot_plugin_alconna.builtins.extensions import ReplyRecordExtension
 from nonebot_plugin_alconna import (
     At,
@@ -29,6 +30,17 @@ def _role_option() -> Option:
         Args["role_index", int, Field(completion=lambda: "请输入角色卡片中对应游戏的角色序号")],
         help_text="临时选择自己的游戏角色，不修改默认角色",
     )
+
+
+class _ChannelAction(ArparmaBehavior):
+    def operate(self, interface: Arparma) -> None:
+        channel = interface.subcommands.get("channel")
+        if not channel or not channel.subcommands:
+            return
+        if len(channel.subcommands) != 1 or len(interface.subcommands) != 1:
+            interface.behave_fail("请一次只执行一项动态频道管理操作")
+        if interface.main_args or interface.options or channel.options:
+            interface.behave_fail("动态频道管理不支持指定他人或查询选项，仅订阅和授权可在操作后使用 -r 选角")
 
 
 skland_command = Alconna(
@@ -137,6 +149,11 @@ skland_command = Alconna(
     ),
     Subcommand(
         "channel",
+        Subcommand("sub", _role_option(), help_text="订阅本群动态频道，首次授权可选择自己的方舟角色"),
+        Subcommand("unsub", help_text="取消本群动态频道订阅"),
+        Subcommand("status", help_text="查看本群动态频道订阅状态"),
+        Subcommand("auth", _role_option(), help_text="用自己的方舟角色授权全局动态频道"),
+        Subcommand("revoke", help_text="撤销全局动态频道授权"),
         _role_option(),
         Option("-f|--favored", help_text="查看我的赞"),
         Option("-p|--page", Args["page_index", int], help_text="查看所选列表的指定页，首页为 1"),
@@ -216,6 +233,7 @@ skland_command = Alconna(
         help_text="明日方舟干员查询；可直接追加 6星、近卫、满潜、未拥有、练度等筛选词",
     ),
     namespace=alc_config.namespaces["skland"],
+    behaviors=[_ChannelAction()],
     meta=CommandMeta(
         description="通过森空岛查询游戏数据",
         usage="skland --help",

@@ -2,16 +2,17 @@
 
 import re
 import asyncio
+import hashlib
 from io import BytesIO
 from typing import Any
-from collections.abc import Sequence
+from collections.abc import Sequence, Collection
 
 import httpx
 from pydantic import ValidationError
 from nonebot.compat import type_validate_python
 
 from .login import SklandLoginAPI
-from ..exception import LoginException, RequestException
+from ..exception import GrantRejected, LoginException, RequestException
 from ..schemas.arknights.channel import (
     ARK_CHANNEL_PAGE_SIZE,
     ArkChannelPage,
@@ -28,7 +29,7 @@ _IMAGE_MIME = re.compile(r"image/[a-z0-9][a-z0-9!#$&^_.+-]*")
 _AUDIO_SEND_MAX_BYTES = 10_000_000
 
 
-def _channel_data(response: httpx.Response, scope: str) -> dict[str, Any]:
+def _payload(response: httpx.Response, scope: str) -> dict[str, Any]:
     status = response.status_code
     if status in (401, 403):
         raise LoginException("动态频道授权失败，请使用 token 或扫码更新所属账号")
@@ -38,7 +39,14 @@ def _channel_data(response: httpx.Response, scope: str) -> dict[str, Any]:
         payload = response.json()
     except ValueError:
         raise RequestException(f"{scope}返回无效 JSON") from None
-    if not isinstance(payload, dict) or type(code := payload.get("code")) is not int:
+    if not isinstance(payload, dict):
+        raise RequestException(f"{scope}响应格式错误")
+    return payload
+
+
+def _channel_data(response: httpx.Response, scope: str) -> dict[str, Any]:
+    payload = _payload(response, scope)
+    if type(code := payload.get("code")) is not int:
         raise RequestException(f"{scope}响应格式错误")
     if code == 1001:
         raise LoginException("动态频道授权失败，请使用 token 或扫码更新所属账号")
@@ -52,15 +60,22 @@ def _channel_data(response: httpx.Response, scope: str) -> dict[str, Any]:
 async def _role_token(uid: str, access_token: str) -> str:
     try:
         grant = await SklandLoginAPI.get_grant_code(access_token, 1)
-        if isinstance(grant, str) and grant:
-            token = await SklandLoginAPI.get_role_token_by_uid(uid, grant)
-            if isinstance(token, str) and token:
-                return token
-    except RequestException:
+        return await SklandLoginAPI.get_role_token_by_uid(uid, grant)
+    except GrantRejected:
         raise LoginException("无法取得方舟角色授权，请使用 token 或扫码更新所属账号") from None
-    except (AttributeError, KeyError, TypeError, ValueError):
-        raise RequestException("方舟角色授权响应格式错误") from None
-    raise RequestException("方舟角色授权响应格式错误")
+
+
+async def _channel_bearer(client: httpx.AsyncClient, role_token: str) -> str:
+    auth = await client.post("auth/token", json={"token": role_token})
+    bearer = _channel_data(auth, "频道授权").get("accessToken")
+    if not isinstance(bearer, str) or not bearer.strip() or not bearer.isascii() or not bearer.isprintable():
+        raise RequestException("频道授权响应缺少访问令牌")
+    return bearer
+
+
+async def _get_emojis(client: httpx.AsyncClient) -> ArkChannelEmojis:
+    response = await client.get("emojis")
+    return type_validate_python(ArkChannelEmojis, _channel_data(response, "频道表情"))
 
 
 async def _get_posts(client: httpx.AsyncClient, params: dict[str, str | int]) -> ArkChannelPage:
@@ -123,24 +138,72 @@ async def get_ark_channel(
     try:
         role_token = await _role_token(uid, access_token)
         async with httpx.AsyncClient(base_url=_CHANNEL_URL, follow_redirects=False, timeout=10) as client:
-            auth = await client.post("auth/token", json={"token": role_token})
-            bearer = _channel_data(auth, "频道授权").get("accessToken")
-            if not isinstance(bearer, str) or not bearer or not bearer.isascii() or not bearer.isprintable():
-                raise RequestException("频道授权响应缺少访问令牌")
-            client.headers["Authorization"] = f"Bearer {bearer}"
+            client.headers["Authorization"] = f"Bearer {await _channel_bearer(client, role_token)}"
             result = await _select_posts(client, page_index=page_index, favored=favored, post_index=post_index)
             if result is None:
                 return None
             page, offset = result
             if not page.posts:
                 return page, ArkChannelEmojis(), offset
-            response = await client.get("emojis")
-            emojis = type_validate_python(ArkChannelEmojis, _channel_data(response, "频道表情"))
-            return page, emojis, offset
+            return page, await _get_emojis(client), offset
     except httpx.RequestError:
         raise RequestException("无法连接频道服务，请稍后重试") from None
     except ValidationError:
         raise RequestException("频道数据格式错误") from None
+
+
+async def _read_feed(
+    client: httpx.AsyncClient, known_ids: Collection[str] | None
+) -> tuple[ArkChannelPage, ArkChannelEmojis]:
+    result = await _select_posts(client, page_index=None, favored=False, post_index=None)
+    assert result is not None  # Full selection always returns an aggregate, even when empty.
+    page, _ = result
+    seen: set[str] = set()
+    for post in page.posts:
+        if not post.id or not post.id.strip() or not post.id.isprintable():
+            raise RequestException("频道动态缺少有效帖子 ID")
+        if post.id not in seen:
+            page.posts[len(seen)] = post
+            seen.add(post.id)
+    del page.posts[len(seen) :]
+    if known_ids is not None and any(post_id not in known_ids for post_id in seen):
+        return page, await _get_emojis(client)
+    return page, ArkChannelEmojis()
+
+
+class ChannelFeedClient:
+    """Keep one poller's bearer between reads, never the account token or HTTP client."""
+
+    def __init__(self) -> None:
+        self._identity: tuple[str, bytes] | None = None
+        self._bearer: str | None = None
+
+    async def fetch(
+        self, *, uid: str, access_token: str, known_ids: Collection[str] | None
+    ) -> tuple[ArkChannelPage, ArkChannelEmojis]:
+        identity = uid, hashlib.sha256(access_token.encode()).digest()
+        if self._identity != identity:
+            self._bearer = None
+            self._identity = identity
+        refreshed = False
+        try:
+            while True:
+                async with httpx.AsyncClient(base_url=_CHANNEL_URL, follow_redirects=False, timeout=10) as client:
+                    if self._bearer is None:
+                        role_token = await _role_token(uid, access_token)
+                        self._bearer = await _channel_bearer(client, role_token)
+                    client.headers["Authorization"] = f"Bearer {self._bearer}"
+                    try:
+                        return await _read_feed(client, known_ids)
+                    except LoginException:
+                        self._bearer = None
+                        if refreshed:
+                            raise
+                        refreshed = True
+        except httpx.RequestError:
+            raise RequestException("无法连接频道服务，请稍后重试") from None
+        except ValidationError:
+            raise RequestException("频道数据格式错误") from None
 
 
 async def _can_send_image(client: httpx.AsyncClient, url: str) -> bool:

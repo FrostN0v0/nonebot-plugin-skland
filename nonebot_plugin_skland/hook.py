@@ -48,6 +48,13 @@ async def startup():
             {"command": "skland garrison", "fuzzy": True, "prefix": True, "compact": False},
         )
     skland.shortcut("动态频道", {"command": "skland channel", "fuzzy": True, "prefix": True, "compact": False})
+    for shortcut, action in (("订阅动态频道", "sub"), ("授权动态频道", "auth")):
+        skland.shortcut(
+            shortcut, {"command": f"skland channel {action}", "fuzzy": True, "prefix": True, "compact": False}
+        )
+    skland.shortcut("取消订阅动态频道", {"command": "skland channel unsub", "fuzzy": False, "prefix": True})
+    skland.shortcut("动态频道订阅状态", {"command": "skland channel status", "fuzzy": False, "prefix": True})
+    skland.shortcut("取消动态频道授权", {"command": "skland channel revoke", "fuzzy": False, "prefix": True})
     skland.shortcut("森空岛角色", {"command": "skland char", "fuzzy": False, "prefix": True})
     skland.shortcut(
         "切换方舟角色",

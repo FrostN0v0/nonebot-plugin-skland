@@ -38,14 +38,16 @@
             <span aria-hidden="true">-/</span>
             <span>Rhodes Island<br />Communication Channel.</span>
         </div>
-        {% if not view.detail %}
+        {% if not view.detail and not view.push %}
         <ul class="ark-channel-categories" aria-label="动态分类">
             <li{% if not view.favored %} aria-current="true"{% endif %}><img src="{{ assets }}category-all.09c23b.png" alt="" />全部</li>
             <li{% if view.favored %} aria-current="true"{% endif %}><img src="{{ assets }}category-favorites.c3f6c5.png" alt="" />我的赞</li>
         </ul>
         {% endif %}
         <div class="ark-channel-page-meta">
-            {% if view.detail %}
+            {% if view.push %}
+            <strong>最新动态</strong>
+            {% elif view.detail %}
             <strong>动态详情</strong>
             {% else %}
             <strong>第 {{ view.page_index }} 页</strong>
@@ -63,10 +65,12 @@
         <article class="ark-channel-card">
             <header class="ark-channel-card-bar">
                 <span>{{ labels[post.kind] }}</span>
+                {% if not view.push %}
                 <span class="ark-channel-card-badges">
                     {% if post.is_new %}<span class="ark-channel-new">新</span>{% endif %}
                     <span class="ark-channel-card-index">#{{ post.index }}</span>
                 </span>
+                {% endif %}
             </header>
             <div class="ark-channel-visual">
                 {% if gallery %}
@@ -101,10 +105,12 @@
                 {% for block in post.body %}
                 <p{% if block.centered %} class="ark-channel-centered"{% endif %}>{% for part in block.parts %}<span{% if part.color %} style="color: {{ part.color }}"{% endif %}{% if part.bold or part.strike %} class="{{ 'ark-channel-bold' if part.bold else '' }}{{ ' ark-channel-strike' if part.strike else '' }}"{% endif %}>{% if part.emoji_url %}<img class="ark-channel-emoji" src="{{ part.emoji_url }}" alt="{{ part.text }}" />{% else %}{{ part.text }}{% endif %}</span>{% else %}<br />{% endfor %}</p>
                 {% endfor %}
+                {% if not view.push %}
                 <div class="ark-channel-likes">
                     <img src="{{ assets }}{{ 'like_active.7a5889.png' if post.favorite else 'like_inactive.770702.png' }}" alt="{{ '已点赞' if post.favorite and post.likes else '' }}" />
                     <span>{{ post.likes | join('、') if post.likes else ('已点赞' if post.favorite else '点赞') }}</span>
                 </div>
+                {% endif %}
             </div>
             {% for image in gallery[1:] %}
             {{ illustration(image, loop.index + 1) }}

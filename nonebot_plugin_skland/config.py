@@ -55,6 +55,8 @@ class ScopedConfig(BaseModel):
     """启动时检查资源更新"""
     auto_update_resources: bool = True
     """每天 09:00 自动更新游戏数据资源。"""
+    channel_check_interval: int = Field(default=10, gt=0)
+    """动态频道订阅检查间隔（分钟）。"""
     ark_portrait_cache_enabled: bool = False
     """Cache deterministic Arknights portrait images after first render."""
     background_source: Literal["default", "Lolicon", "random"] | CustomSource = "default"

@@ -1,8 +1,9 @@
-from sqlalchemy import select
 from sqlalchemy.orm import joinedload
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import ColumnElement, select, update
 from nonebot_plugin_orm import async_scoped_session
 
-from .model import SkUser, Character, GachaRecord, GarrisonMatch, CharacterDefault
+from .model import SkUser, Character, GachaRecord, GarrisonMatch, CharacterDefault, ChannelAuthorization
 
 
 async def get_accounts(owner_id: int, session: async_scoped_session) -> list[SkUser]:
@@ -40,7 +41,7 @@ async def get_account_characters(account_id: int, session: async_scoped_session)
 async def get_user_characters(
     owner_id: int,
     app_code: str | None,
-    session: async_scoped_session,
+    session: async_scoped_session | AsyncSession,
 ) -> list[Character]:
     statement = (
         select(Character)
@@ -58,7 +59,7 @@ async def get_user_characters(
 async def get_default_character(
     owner_id: int,
     app_code: str,
-    session: async_scoped_session,
+    session: async_scoped_session | AsyncSession,
 ) -> Character | None:
     return await session.scalar(
         select(Character)
@@ -78,12 +79,21 @@ async def get_character_by_index(
     owner_id: int,
     app_code: str,
     index: int,
-    session: async_scoped_session,
+    session: async_scoped_session | AsyncSession,
 ) -> Character | None:
     if index < 1:
         return None
     characters = await get_user_characters(owner_id, app_code, session)
     return characters[index - 1] if index <= len(characters) else None
+
+
+async def detach_channel_source(removed_roles: ColumnElement[bool], session: async_scoped_session) -> None:
+    # SQLite deployments may not enforce ON DELETE SET NULL. Never let a reused role ID inherit a grant.
+    await session.execute(
+        update(ChannelAuthorization)
+        .where(ChannelAuthorization.character_id.in_(select(Character.id).where(removed_roles)))
+        .values(character_id=None)
+    )
 
 
 async def set_default_character(

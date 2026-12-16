@@ -80,9 +80,19 @@ async def app(app: App, tmp_path: Path, mocker: MockerFixture):
     await init_orm()
     yield app
 
-    from nonebot_plugin_skland.model import SkUser, Character, GachaRecord, GarrisonMatch, CharacterDefault
+    from nonebot_plugin_skland.model import (
+        SkUser,
+        Character,
+        GachaRecord,
+        GarrisonMatch,
+        CharacterDefault,
+        ChannelSubscription,
+        ChannelAuthorization,
+    )
 
     async with get_session() as session, session.begin():
+        await session.execute(delete(ChannelSubscription))
+        await session.execute(delete(ChannelAuthorization))
         await session.execute(delete(CharacterDefault))
         await session.execute(delete(GachaRecord))
         await session.execute(delete(GarrisonMatch))

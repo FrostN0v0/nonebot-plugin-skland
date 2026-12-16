@@ -130,6 +130,7 @@ _✨ 通过森空岛查询游戏数据 ✨_
 |        `skland__github_token`        |  否   |    `""`     |               GitHub Token                |
 |      `skland__check_res_update`      |  否   |   `False`   |         是否在启动时检查图片资源更新          |
 |    `skland__auto_update_resources`   |  否   |   `True`    | 每天 09:00 自动更新游戏数据与卡池数据，不下载图片 |
+|  `skland__channel_check_interval`    |  否   |    `10`     | 动态频道订阅检查间隔（分钟，正整数） |
 | `skland__ark_portrait_cache_enabled` |  否   |   `False`   |      是否按需缓存方舟干员半身图       |
 |     `skland__background_source`      |  否   | `"default"` |               背景图片来源                |
 | `skland__endfield_background_simple` |  否   |   `False`   |          终末地背景图片简化模式           |
@@ -414,6 +415,22 @@ Bot 同时安装并加载 [nonebot-plugin-picmenu-next](https://github.com/lgc-N
 
 回复 `-i` 发出的详情图并发送 **`/img`**，Bot 直接发送插图；源图无法发送时使用官方高清图。回复音乐帖的详情图并发送 **`/audio`**，Bot 直接发送音频。
 
+**群订阅**
+
+群主、管理员或 Bot 超级用户在群里发送 `订阅动态频道` 即可。首次订阅时，如果 Bot 尚未获得授权，会询问是否使用发起人已绑定的方舟角色，定期读取「全部动态」并向**所有订阅群**推送新帖。请在 60 秒内回复 `确认` 或 `取消`。已有授权时，其他群可直接订阅，管理员不需要另行绑定。
+
+| 指令 | 权限 | 说明 |
+| --- | --- | --- |
+| `skland channel sub [-r <序号>]` | 群主、管理员、超级用户 | 订阅当前群，不补发历史动态 |
+| `skland channel unsub` | 群主、管理员、超级用户 | 仅取消当前群的订阅 |
+| `skland channel status` | 所有群成员 | 查看本群订阅、全局授权和上次检查时间 |
+| `skland channel auth [-r <序号>]` | 群主、管理员、超级用户 | 单独授权，不订阅当前群；超级用户也可私聊操作 |
+| `skland channel revoke` | 授权者本人、超级用户 | 撤销全局授权，保留各群订阅；可私聊操作 |
+
+授权使用本人通过扫码或 token 绑定的默认方舟角色，也可用 `订阅动态频道 -r 2` 或 `授权动态频道 -r 2` 选角。切换默认角色不影响已有授权，换人授权需先撤销。无需在配置中填写账号凭证，请勿在群里发送 token。
+
+推送不显示个人点赞信息。回复单条动态推送图可使用 `/img`，音乐帖还可使用 `/audio`。手动查询仍使用查询者自己的账号。撤销授权、授权角色被移除或凭证失效后，所有群暂停接收推送，重新授权即可恢复。
+
 </details>
 
 <details open>
@@ -535,6 +552,11 @@ Bot 同时安装并加载 [nonebot-plugin-picmenu-next](https://github.com/lgc-N
 | `收藏战绩详情`       | `skland rginfo -f`            | 查询收藏战绩       |
 | `卫戍战绩`、`卫`     | `skland garrison`             | 查询卫戍协议生涯、战绩和单局详情 |
 | `动态频道`           | `skland channel`              | 查看本人的罗德岛动态频道 |
+| `订阅动态频道`       | `skland channel sub`          | 订阅本群的新动态 |
+| `取消订阅动态频道`   | `skland channel unsub`        | 仅退订本群 |
+| `动态频道订阅状态`   | `skland channel status`       | 查看订阅和授权状态 |
+| `授权动态频道`       | `skland channel auth`         | 用自己的方舟角色为所有订阅群授权 |
+| `取消动态频道授权`   | `skland channel revoke`       | 撤销全局授权 |
 | `方舟抽卡记录`       | `skland gacha -l 3`           | 查询抽卡记录       |
 | `导入抽卡记录`       | `skland import`               | 导入抽卡数据       |
 | `终末地抽卡记录`     | `skland efgacha`              | 获取、保存并展示最新记录 |

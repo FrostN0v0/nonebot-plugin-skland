@@ -1,6 +1,6 @@
 from nonebot_plugin_orm import Model
 from sqlalchemy.orm import Mapped, relationship, mapped_column
-from sqlalchemy import JSON, VARCHAR, Text, Index, BigInteger, ForeignKey, UniqueConstraint
+from sqlalchemy import JSON, VARCHAR, Text, Index, BigInteger, ForeignKey, CheckConstraint, UniqueConstraint
 
 
 class SkUser(Model):
@@ -154,3 +154,25 @@ class GarrisonMatch(Model):
         Index("ix_skland_garrison_match_scene", "activity_id", "scene_id"),
         Index("ix_skland_garrison_match_history", "character_id", "activity_id", "in_history", "ended_at"),
     )
+
+
+class ChannelAuthorization(Model):
+    """One shared role grant. Keep the feed history when the role is removed."""
+
+    __tablename__ = "skland_channel_authorization"
+    __table_args__ = (CheckConstraint("id = 1", name="ck_skland_channel_singleton"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    character_id: Mapped[int | None] = mapped_column(ForeignKey("skland_characters.id", ondelete="SET NULL"))
+    generation: Mapped[int]
+    last_checked_at: Mapped[int] = mapped_column(BigInteger)
+    seen_ids: Mapped[list[str]] = mapped_column(JSON)
+
+
+class ChannelSubscription(Model):
+    """A stable bot/group target and the post IDs still awaiting delivery."""
+
+    __tablename__ = "skland_channel_subscription"
+
+    target: Mapped[str] = mapped_column(Text, primary_key=True)
+    pending_ids: Mapped[list[str]] = mapped_column(JSON)

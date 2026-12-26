@@ -14,7 +14,14 @@ from .player_data import ark_card_data
 from .model import SkUser, Character, CharacterDefault
 from .services.auth import CredentialState, refresh_credentials
 from .exception import SklandException, AccountOperationInProgress
-from .db_handler import get_account, get_accounts, get_user_characters, set_default_character, get_account_characters
+from .db_handler import (
+    get_account,
+    get_accounts,
+    get_user_characters,
+    detach_channel_source,
+    set_default_character,
+    get_account_characters,
+)
 from .schemas import (
     CRED,
     BoundRoleKey,
@@ -144,6 +151,8 @@ async def reconcile_account_characters(
             continue
         if character.id in default_character_ids:
             removed_default_games.add(character.app_code)
+        if character.app_code == "arknights":
+            await detach_channel_source(Character.id == character.id, session)
         await session.delete(character)
 
     for key, role in available_roles.items():

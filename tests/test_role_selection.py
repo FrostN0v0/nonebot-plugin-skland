@@ -27,6 +27,7 @@ def test_role_selectors_preserve_target_and_game_scope(app, flag):
         (f"/skland rogue {flag} 2 --topic 萨米", "rogue.role.role_index"),
         (f"/skland rginfo 1 -f {flag} 2", "rginfo.role.role_index"),
         (f"/skland garrison {flag} 2 -i 1 -f", "garrison.role.role_index"),
+        (f"/skland channel {flag} 2 -f -p 2", "channel.role.role_index"),
         (f"/skland box {flag} 2 -ra 6", "box.role.role_index"),
     ):
         result = skland_command.parse(command)
@@ -96,6 +97,7 @@ def test_update_flags_keep_their_existing_meaning(app):
         "/skland rogue -r 0",
         "/skland rginfo 1 -r 0",
         "/skland garrison -r 0",
+        "/skland channel -r 0",
         "/skland arksign sign -r 0",
         "/skland efsign sign -r 0",
         "/skland arksign status -r 0",

@@ -12,10 +12,10 @@ from collections.abc import Mapping, Collection
 from sqlalchemy.exc import IntegrityError
 from nonebot_plugin_orm import async_scoped_session
 
-from ..model import SkUser
-from ..db_handler import get_accounts
+from ..model import SkUser, Character
 from ..player_data import ark_card_data
 from ..api import SklandAPI, SklandLoginAPI
+from ..db_handler import get_accounts, detach_channel_source
 from ..schemas import CRED, BoundRolesPlan, BindingCardMode, BindingAccountSnapshot
 from ..account import apply_planned_defaults, build_bound_roles_plan, reconcile_account_characters
 from ..exception import (
@@ -340,6 +340,7 @@ async def commit_account_unbind(prepared: PreparedUnbind, session: async_scoped_
             accounts_by_id = {account.id: account for account in accounts}
             if not prepared.account_ids.issubset(accounts_by_id):
                 raise BindingStateChangedError
+            await detach_channel_source(Character.account_id.in_(prepared.account_ids), session)
             for account_id in prepared.account_ids:
                 await session.delete(accounts_by_id[account_id])
     except (IntegrityError, KeyError, ValueError) as error:

@@ -3,21 +3,19 @@
 from nonebot.adapters import Bot
 from nonebot_plugin_orm import async_scoped_session
 from nonebot_plugin_user import UserSession, get_user
-from nonebot_plugin_alconna import At, Match, CustomNode, UniMessage
+from nonebot_plugin_alconna import At, Match, UniMessage
 
 from ..exception import SklandException
 from .selection import check_user_character
 from ..render import render_garrison_history
 from ..schemas.arknights.garrison import GarrisonView
-from ..utils.message import send_reaction, send_request_error
+from ..utils.message import send_reaction, send_paged_images, send_request_error
 from ..services.garrison import (
     fetch_garrison,
     get_garrison_teammates,
     archive_garrison_matches,
     get_archived_garrison_stats,
 )
-
-_FORWARD_IMAGE_LIMIT = 16
 
 
 async def garrison_handler(
@@ -92,18 +90,7 @@ async def garrison_handler(
         return
 
     images = await render_garrison_history(view, show_all=show_all)
-    if len(images) > 1 and user_session.platform == "QQClient":
-        for start in range(0, len(images), _FORWARD_IMAGE_LIMIT):
-            nodes = [
-                CustomNode(
-                    bot.self_id,
-                    f"{view.nickname} | 卫戍战绩 {index + 1}/{len(images)}",
-                    UniMessage.image(raw=image),
-                )
-                for index, image in enumerate(images[start : start + _FORWARD_IMAGE_LIMIT], start=start)
-            ]
-            await UniMessage.reference(*nodes).send(reply_to=start == 0)
-    else:
-        for index, image in enumerate(images):
-            await UniMessage.image(raw=image).send(reply_to=index == 0)
+    await send_paged_images(
+        images, platform=user_session.platform, bot_id=bot.self_id, title=f"{view.nickname} | 卫戍战绩"
+    )
     send_reaction(user_session, "done")

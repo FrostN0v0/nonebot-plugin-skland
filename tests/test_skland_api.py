@@ -268,6 +268,33 @@ class TestRealAPI:
             assert hasattr(app, "bindingList"), "BindingApp 缺少 bindingList"
         logger.success(f"获取到 {len(binding)} 个游戏的绑定信息")
 
+    async def test_ark_channel(self, cred, binding):
+        """用当前测试账号读取频道首页，不输出帖子、玩家资料或凭证。"""
+        from nonebot_plugin_skland.api import get_ark_channel
+
+        cached = _load_cached_cred()
+        if not cached or cached.get("cred") != cred.cred or not (token := cached.get("access_token")):
+            pytest.skip("需要通过 token 或扫码登录当前测试账号")
+        role = next(
+            (
+                role
+                for app in binding
+                if app.appCode == "arknights"
+                for role in app.bindingList
+                if role.isOfficial and not role.isDelete
+            ),
+            None,
+        )
+        if role is None:
+            pytest.skip("未绑定方舟官服角色")
+
+        result = await get_ark_channel(uid=role.uid, access_token=token)
+        assert result is not None, "未取得频道首页"
+        page, _, offset = result
+        assert offset == 0
+        assert not page.hasMore or page.nextCursor, "有后续动态时应返回游标"
+        logger.success(f"获取到罗德岛动态频道首页，动态 {len(page.posts)} 条")
+
     async def test_get_user_id(self, cred):
         """获取用户 userId"""
         from nonebot_plugin_skland.api import SklandAPI

@@ -17,6 +17,10 @@ class RequestException(SklandException):
     """请求错误"""
 
 
+class GrantRejected(RequestException):
+    """The account service explicitly rejected a credential exchange."""
+
+
 class UnauthorizedException(SklandException):
     """登录授权错误"""
 

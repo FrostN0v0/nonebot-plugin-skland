@@ -1,4 +1,4 @@
-"""Scheduled Skland sign and game-data update tasks."""
+"""Scheduled Skland signing, channel polling and game-data updates."""
 
 from nonebot import logger
 from nonebot_plugin_apscheduler import scheduler
@@ -53,3 +53,12 @@ async def run_daily_resource_update() -> None:
         return
     log = logger.warning if result.failed else logger.info
     log("每日数据资源更新：" + "；".join(result.messages))
+
+
+@scheduler.scheduled_job(
+    "interval", minutes=config.channel_check_interval, id="skland_channel_updates", max_instances=1, coalesce=True
+)
+async def run_channel_updates() -> None:
+    from .services.channel_subscription import poll_channel
+
+    await poll_channel()

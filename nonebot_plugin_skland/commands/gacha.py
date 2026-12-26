@@ -6,17 +6,17 @@ from nonebot import logger
 from nonebot.adapters import Bot
 from nonebot_plugin_orm import async_scoped_session
 from nonebot_plugin_user import UserSession, get_user
-from nonebot_plugin_alconna import At, Match, CustomNode, UniMessage
+from nonebot_plugin_alconna import At, Match, UniMessage
 
 from ..config import config
 from ..model import GachaRecord
 from ..schemas import GachaInfo
 from ..render import render_gacha_history
-from ..utils.message import send_reaction
 from ..api import SklandAPI, SklandLoginAPI
 from .selection import check_user_character
 from ..db_handler import get_character_gacha_records
 from ..player_data import ark_card_data, get_ark_avatar
+from ..utils.message import send_reaction, send_image_forwards
 from ..exception import SklandException, UnresolvedGachaCharacterError
 from ..services.gacha import (
     group_gacha_records,
@@ -135,23 +135,14 @@ async def gacha_handler(
         if user_session.platform == "QQClient":
             render_semaphore = asyncio.Semaphore(4)
 
-            async def render(page_start: int) -> bytes:
-                async with render_semaphore:
-                    return await render_page(page_start, min(page_start + page_size, stop))
-
-            page_starts = range(start, stop, page_size)
-            imgs = await asyncio.gather(*(render(page_start) for page_start in page_starts))
-            nodes = []
-            for page_start, content in zip(page_starts, imgs):
+            async def render(page_start: int) -> tuple[str, bytes]:
                 page_stop = min(page_start + page_size, stop)
-                nodes.append(
-                    CustomNode(
-                        bot.self_id,
-                        f"{character_nickname} | {page_start}-{page_stop}",
-                        UniMessage.image(raw=content),
-                    )
-                )
-            await UniMessage.reference(*nodes).send()
+                async with render_semaphore:
+                    image = await render_page(page_start, page_stop)
+                return f"{character_nickname} | {page_start}-{page_stop}", image
+
+            pages = await asyncio.gather(*(render(page_start) for page_start in range(start, stop, page_size)))
+            await send_image_forwards(pages, bot_id=bot.self_id)
         else:
             send_lock = asyncio.Lock()
 

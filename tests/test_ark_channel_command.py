@@ -10,6 +10,7 @@ import pytest
         ({"show_all": True}, None, None, 0, (0,), "QQClient"),
         ({"show_all": True}, None, None, 0, (8,), "QQClient"),
         ({"show_all": True}, None, None, 0, (8, 1), "QQClient"),
+        ({"show_all": True}, None, None, 0, (8, 8, 1), "QQClient"),
         ({"show_all": True}, None, None, 0, (8, 8, 1), "Discord"),
         ({"post_index": 3}, None, 3, 2, (1,), "QQClient"),
     ],
@@ -21,11 +22,13 @@ async def test_channel_uses_selected_accounts_token_after_releasing_session(
     from nonebot.compat import type_validate_python
     from nonebot_plugin_alconna import Image, Reference, UniMessage
 
+    from nonebot_plugin_skland.config import config
     from nonebot_plugin_skland.commands import channel
     from nonebot_plugin_skland.model import SkUser, Character
     from nonebot_plugin_skland.db_handler import get_default_character, set_default_character
     from nonebot_plugin_skland.schemas.arknights.channel import ArkChannelPage, ArkChannelEmojis
 
+    mocker.patch.object(config, "forward_image_limit", 2)
     async with get_session() as session:
         owner_id = 901
         ids = []
@@ -96,9 +99,9 @@ async def test_channel_uses_selected_accounts_token_after_releasing_session(
         assert [reply_to for _, reply_to in messages] == [index == 0 for index in range(len(messages))]
         expected_images = [f"channel-page-{index}".encode() for index in range(1, len(page_sizes) + 1)]
         if show_all and platform == "QQClient":
-            assert len(messages) == 1
-            nodes = messages[0][0][Reference][0].children
-            assert [node.content[Image][0].raw for node in nodes] == expected_images
+            batches = [message[Reference][0].children for message, _ in messages]
+            assert [len(batch) for batch in batches] == ([2, 1] if len(page_sizes) == 3 else [len(page_sizes)])
+            assert [node.content[Image][0].raw for batch in batches for node in batch] == expected_images
         else:
             assert all(not message.has(Reference) for message, _ in messages)
             assert [message[Image][0].raw for message, _ in messages] == expected_images

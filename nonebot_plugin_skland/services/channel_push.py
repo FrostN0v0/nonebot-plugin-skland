@@ -12,7 +12,7 @@ from nonebot_plugin_argot.data_source import add_argot_from_hook
 
 from ..config import config
 from ..render import render_ark_channel
-from ..utils.message import FORWARD_IMAGE_LIMIT, image_forward
+from ..utils.message import image_forward
 from ..matcher import CHANNEL_AUDIO_ARGOT, CHANNEL_ILLUSTRATIONS_ARGOT
 from ..schemas.arknights.channel import (
     ARK_CHANNEL_PAGE_SIZE,
@@ -68,7 +68,7 @@ async def render_channel_push(page: ArkChannelPage, emojis: ArkChannelEmojis) ->
 
 
 def channel_push_batches(target: Target, pages: Sequence[ChannelPushPage]) -> Iterator[Sequence[ChannelPushPage]]:
-    limit = FORWARD_IMAGE_LIMIT if target.scope == "QQClient" else 1
+    limit = config.forward_image_limit if target.scope == "QQClient" else 1
     for start in range(0, len(pages), limit):
         yield pages[start : start + limit]
 
@@ -84,11 +84,8 @@ async def send_channel_push(target: Target, pages: Sequence[ChannelPushPage]) ->
     first = pages[0]
     if target.scope == "QQClient" and first.page_count > 1:
         message = image_forward(
-            (page.image for page in pages),
+            ((f"罗德岛动态频道 {page.page_index}/{page.page_count}", page.image) for page in pages),
             bot_id=bot.self_id,
-            title="罗德岛动态频道",
-            start=first.page_index - 1,
-            count=first.page_count,
         )
     else:
         message = UniMessage.image(raw=first.image)

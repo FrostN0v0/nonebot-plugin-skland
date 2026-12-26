@@ -104,21 +104,24 @@ async def test_push_binds_validated_media_to_actual_onebot_receipt(onebot, mocke
             argot_cmd.command().shortcut(command, delete=True)
 
 
-async def test_push_forwards_last_single_node_and_sends_other_scopes_individually(onebot, mocker):
+@pytest.mark.parametrize(("limit", "sizes"), [(16, [16, 1]), (4, [4, 4, 4, 4, 1])])
+async def test_push_forwards_last_single_node_and_sends_other_scopes_individually(onebot, mocker, limit, sizes):
     from nonebot_plugin_alconna.uniseg import Target
     from nonebot.adapters.onebot.v11 import Message, MessageSegment
 
+    from nonebot_plugin_skland.config import config
     from nonebot_plugin_skland.services import channel_push
 
+    mocker.patch.object(config, "forward_image_limit", limit)
     bot, target, api = onebot
     images = [f"image-{i}".encode() for i in range(17)]
     mocker.patch.object(channel_push, "render_ark_channel", side_effect=images)
     pages = await channel_push.render_channel_push(*feed([{"id": str(i)} for i in range(129)]))
     for batch in channel_push.channel_push_batches(target, pages):
         await channel_push.send_channel_push(target, batch)
-    assert [call.args for call in api.await_args_list] == [(bot, "send_group_forward_msg")] * 2
+    assert [call.args for call in api.await_args_list] == [(bot, "send_group_forward_msg")] * len(sizes)
     nodes = [call.kwargs["messages"] for call in api.await_args_list]
-    assert [len(batch) for batch in nodes] == [16, 1]
+    assert [len(batch) for batch in nodes] == sizes
     assert [node.data["content"] for batch in nodes for node in batch] == [
         Message(MessageSegment.image(image)) for image in images
     ]

@@ -3,17 +3,17 @@ from sqlalchemy import update
 from nonebot.adapters import Bot
 from nonebot_plugin_orm import async_scoped_session
 from nonebot_plugin_user import UserSession, get_user
-from nonebot_plugin_alconna import At, Match, CustomNode, UniMessage
+from nonebot_plugin_alconna import At, Match, UniMessage
 
 from ...model import SkUser
 from ...api import SklandAPI
 from ...schemas import CRED, EfGachaView
 from ...exception import SklandException
-from ...utils.message import send_reaction
 from ..selection import check_user_character
 from ...data_source import ef_gacha_pool_data
 from ...render import render_ef_gacha_history
 from ...db_handler import get_character_gacha_records
+from ...utils.message import send_reaction, send_image_forwards
 from ...services.auth import CredentialState, refresh_credentials
 from ...services.gacha import sync_ef_gacha_records, group_ef_gacha_records
 
@@ -147,11 +147,8 @@ async def ef_gacha_history_handler(
     if len(images) == 1:
         await UniMessage.image(raw=images[0]).send(at_sender=True)
     elif platform == "QQClient":
-        nodes = [
-            CustomNode(bot.self_id, f"{nickname} | 第 {index} 页", UniMessage.image(raw=content))
-            for index, content in enumerate(images, 1)
-        ]
-        await UniMessage.reference(*nodes).send()
+        pages = ((f"{nickname} | 第 {index} 页", image) for index, image in enumerate(images, 1))
+        await send_image_forwards(pages, bot_id=bot.self_id)
     else:
         for content in images:
             await UniMessage.image(raw=content).send()

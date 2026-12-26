@@ -128,12 +128,14 @@ async def ark_gacha_case(app, mocker, make_user_session, tiny_png):
 @pytest.mark.parametrize(("begin", "limit"), [(2, 10), (2, None), (-9, -1), (-4, None), (2, 4), (9, 4)])
 @pytest.mark.asyncio
 async def test_pool_slice_renders_each_selected_pool_once(ark_gacha_case, mocker, tiny_png, platform, begin, limit):
+    from nonebot_plugin_alconna import Reference
+
     from nonebot_plugin_skland.schemas import CRED
 
     case = ark_gacha_case
     case.pulls.extend(_pull(index) for index in range(11))
     mocker.patch.object(type(case.user_session), "platform", new_callable=mocker.PropertyMock, return_value=platform)
-    node_mock = mocker.patch.object(case.command, "CustomNode", wraps=case.command.CustomNode)
+    mocker.patch.object(case.command.config, "forward_image_limit", 2)
     rendered_bounds, rendered_pools = [], []
 
     async def render(record, *, nickname, channel_master_id, avatar_url, level, begin, limit):
@@ -159,7 +161,9 @@ async def test_pool_slice_renders_each_selected_pool_once(ark_gacha_case, mocker
     case.full_card.assert_not_awaited()
     assert all(page_stop <= stop for _, page_stop in rendered_bounds)
     if platform == "QQClient" and stop - start > 3:
-        assert [call.args[1] for call in node_mock.call_args_list] == [
+        batches = [message[Reference][0].children for message in case.messages[1:]]
+        assert [len(batch) for batch in batches] == ([2, 1] if len(expected_bounds) == 3 else [2])
+        assert [node.name for batch in batches for node in batch] == [
             f"博士 | {page_start}-{page_stop}" for page_start, page_stop in expected_bounds
         ]
     assert case.reaction.call_args.args[1] == "done"

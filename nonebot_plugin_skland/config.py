@@ -77,6 +77,8 @@ class ScopedConfig(BaseModel):
     """Maximum distinct pools per category in one height-bounded Endfield page."""
     roster_render_max: int = Field(default=16, gt=0)
     """Maximum operators rendered in one roster image."""
+    forward_image_limit: int = Field(default=8, gt=0)
+    """QQ 每条合并转发最多包含的图片数。"""
     render_timeout: int = Field(default=180_000, gt=0)
     """Template screenshot timeout in milliseconds."""
     roster_render_format: Literal["png", "jpeg"] = "jpeg"

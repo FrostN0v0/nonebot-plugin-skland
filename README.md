@@ -141,9 +141,12 @@ _✨ 通过森空岛查询游戏数据 ✨_
 |      `skland__gacha_render_max`      |  否   |    `30`     | 明日方舟抽卡记录单图渲染上限（单位:卡池） |
 |    `skland__ef_gacha_render_max`     |  否   |     `5`     | 终末地每页各类别卡池上限，同时按内容高度分页 |
 |     `skland__roster_render_max`     |  否   |    `16`     |      方舟干员单图渲染数量上限       |
+|    `skland__forward_image_limit`    |  否   |     `8`     | QQ 每条合并转发的图片数上限（正整数） |
 |       `skland__render_timeout`       |  否   |  `180000`   |          模板截图超时时间（毫秒）          |
 |   `skland__roster_render_format`   |  否   |  `"jpeg"`  |       方舟干员图片格式：`png` / `jpeg`       |
 |    `skland__roster_jpeg_quality`    |  否   |    `90`     |        方舟干员 JPEG 质量（1-100）         |
+
+卫戍战绩、动态频道（含订阅推送）、方舟干员和两款游戏的抽卡记录共用此上限，不改变单张图片的内容。若使用默认值时 NapCat 仍报 `Max payload size exceeded`，可在 `.env` 中将上限调低，例如 `skland__forward_image_limit=4`，重启 Bot 后重试。
 
 > [!TIP]
 > 不配置 GitHub 代理时默认使用 [gh-proxy.com](https://gh-proxy.com/)，已有自定义配置不会被覆盖，显式空字符串表示直连。公共代理不保证长期可用；数据更新会在代理请求失败后尝试原站，并保留已有可用数据。GitHub Token 仅发送给官方 API，不发送给代理。

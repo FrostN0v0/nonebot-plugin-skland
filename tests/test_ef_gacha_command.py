@@ -531,11 +531,13 @@ async def test_profile_refresh_is_saved_even_if_profile_retry_fails(gacha_case, 
 
 @pytest.mark.parametrize("platform", ["QQClient", "Telegram"])
 @pytest.mark.asyncio
-async def test_paged_delivery_preserves_page_order(gacha_case, platform):
+async def test_paged_delivery_preserves_page_order(gacha_case, mocker, platform):
     from nonebot_plugin_alconna import Image, Reference
 
+    from nonebot_plugin_skland.config import config
     from nonebot_plugin_skland.schemas import EndfieldPoolType
 
+    mocker.patch.object(config, "forward_image_limit", 2)
     case = gacha_case
     case.user_session.session.scope = platform
     case.pages[EndfieldPoolType.STANDARD] = [_pull()]
@@ -544,8 +546,10 @@ async def test_paged_delivery_preserves_page_order(gacha_case, platform):
     await case.run()
 
     if platform == "QQClient":
-        assert len(case.messages) == 1
-        delivered = [node.content[Image][0].raw for node in case.messages[0][Reference][0].children]
+        batches = [message[Reference][0].children for message in case.messages]
+        assert [len(batch) for batch in batches] == [2, 1]
+        assert [node.name for batch in batches for node in batch] == [f"管理员0 | 第 {i} 页" for i in range(1, 4)]
+        delivered = [node.content[Image][0].raw for batch in batches for node in batch]
     else:
         delivered = [message[Image][0].raw for message in case.messages]
     assert delivered == [b"page-one", b"page-two", b"page-three"]

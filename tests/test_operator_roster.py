@@ -855,12 +855,13 @@ async def test_render_roster_pages_splits_cards(app, mocker):
 
 @pytest.mark.asyncio
 async def test_send_roster_images_uses_qq_forward(app, mocker):
+    from nonebot_plugin_alconna import Image, Reference, UniMessage
+
+    from nonebot_plugin_skland.config import config
     from nonebot_plugin_skland.commands.box import _send_roster_images
 
-    message = mocker.patch("nonebot_plugin_skland.commands.box.UniMessage")
-    custom_node = mocker.patch("nonebot_plugin_skland.commands.box.CustomNode")
-    message.text.return_value.send = mocker.AsyncMock()
-    message.reference.return_value.send = mocker.AsyncMock()
+    mocker.patch.object(config, "forward_image_limit", 2)
+    send = mocker.patch.object(UniMessage, "send", autospec=True)
 
     await _send_roster_images(
         images=[b"first", b"second", b"third"],
@@ -871,9 +872,13 @@ async def test_send_roster_images_uses_qq_forward(app, mocker):
         bot=mocker.Mock(self_id="bot"),
     )
 
-    message.text.return_value.send.assert_awaited_once_with(reply_to=True)
-    message.reference.return_value.send.assert_awaited_once_with()
-    assert [call.args[1] for call in custom_node.call_args_list] == [
+    notice, *forwards = send.await_args_list
+    assert notice.kwargs["reply_to"] is True
+    assert all(not call.kwargs.get("reply_to") for call in forwards)
+    batches = [call.args[0][Reference][0].children for call in forwards]
+    assert [len(batch) for batch in batches] == [2, 1]
+    assert [node.content[Image][0].raw for batch in batches for node in batch] == [b"first", b"second", b"third"]
+    assert [node.name for batch in batches for node in batch] == [
         "Doctor | 干员 1-20",
         "Doctor | 干员 21-40",
         "Doctor | 干员 41-45",

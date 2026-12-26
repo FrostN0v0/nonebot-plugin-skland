@@ -5,7 +5,7 @@ import asyncio
 from nonebot.adapters import Bot
 from nonebot_plugin_orm import async_scoped_session
 from nonebot_plugin_user import UserSession, get_user
-from nonebot_plugin_alconna import At, Match, CustomNode, UniMessage
+from nonebot_plugin_alconna import At, Match, UniMessage
 
 from ..config import config
 from ..player_data import get_ark_card
@@ -13,9 +13,9 @@ from ..data_source import gacha_table_data
 from ..render import render_operator_roster
 from .selection import check_user_character
 from ..exception import SklandException, RequestException
-from ..utils.message import send_reaction, send_request_error
 from ..utils.background import BackgroundImage, get_background_image
 from ..schemas import OperatorCard, OperatorRoster, OperatorRosterQuery
+from ..utils.message import send_reaction, send_request_error, send_image_forwards
 
 
 async def _resolve_target_id(user_session: UserSession, target: Match[At | int]) -> int:
@@ -107,18 +107,11 @@ async def _send_roster_images(
 
     await UniMessage.text("干员数量过多，将以多张图片形式发送").send(reply_to=True)
     if user_session.platform == "QQClient":
-        nodes = []
-        for index, image in enumerate(images):
-            start = index * page_size + 1
-            end = min(start + page_size - 1, total_cards)
-            nodes.append(
-                CustomNode(
-                    bot.self_id,
-                    f"{status_name} | 干员 {start}-{end}",
-                    UniMessage.image(raw=image),
-                )
-            )
-        await UniMessage.reference(*nodes).send()
+        pages = (
+            (f"{status_name} | 干员 {start + 1}-{min(start + page_size, total_cards)}", image)
+            for start, image in zip(range(0, total_cards, page_size), images, strict=True)
+        )
+        await send_image_forwards(pages, bot_id=bot.self_id)
         return
 
     for image in images:

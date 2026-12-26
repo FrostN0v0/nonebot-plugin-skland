@@ -109,11 +109,12 @@ async def garrison_case(app, mocker, make_user_session):
         selected_role_id = selected_role.id
         user_session = await make_user_session(session, 761)
         session.sync_session.expire_on_commit = True
-        messages, reactions = [], []
+        messages, replies, reactions = [], [], []
 
         async def send(message, **kwargs):
             assert not session.in_transaction()
             messages.append(message)
+            replies.append(kwargs.get("reply_to", False))
 
         mocker.patch.object(UniMessage, "send", new=send)
         mocker.patch.object(command, "send_reaction", side_effect=lambda user, stage: reactions.append(stage))
@@ -125,6 +126,7 @@ async def garrison_case(app, mocker, make_user_session):
             selected_role_id=selected_role_id,
             default_role_id=default_role_id,
             messages=messages,
+            replies=replies,
             reactions=reactions,
         )
 
@@ -467,13 +469,34 @@ def test_garrison_rejects_removed_activity_selection(app, options):
     assert not skland_command.parse(f"/skland garrison {options}").matched
 
 
+@pytest.mark.parametrize("limit", [0, -1])
+def test_forward_image_limit_must_be_positive(app, limit):
+    from pydantic import ValidationError
+
+    from nonebot_plugin_skland.config import ScopedConfig
+
+    with pytest.raises(ValidationError, match="forward_image_limit"):
+        ScopedConfig(forward_image_limit=limit)
+
+
 @pytest.mark.parametrize(
-    ("image_count", "expected_sizes"),
-    [(2, [2]), (16, [16]), (17, [16, 1]), (32, [16, 16]), (33, [16, 16, 1])],
+    ("limit", "image_count", "expected_sizes"),
+    [
+        (1, 2, [1, 1]),
+        (4, 2, [2]),
+        (4, 9, [4, 4, 1]),
+        (16, 16, [16]),
+        (16, 17, [16, 1]),
+        (16, 32, [16, 16]),
+        (16, 33, [16, 16, 1]),
+    ],
 )
-async def test_forward_batches_preserve_every_image_in_order(garrison_case, mocker, image_count, expected_sizes):
+async def test_forward_batches_preserve_every_image_in_order(garrison_case, mocker, limit, image_count, expected_sizes):
     from nonebot_plugin_alconna import Image, Match, Reference
 
+    from nonebot_plugin_skland.config import config
+
+    mocker.patch.object(config, "forward_image_limit", limit)
     case = garrison_case
     data, resources = _garrison_payloads()
     images = [f"page-{index}".encode() for index in range(1, image_count + 1)]
@@ -489,6 +512,7 @@ async def test_forward_batches_preserve_every_image_in_order(garrison_case, mock
     )
     batches = [message[Reference][0].children for message in case.messages]
     assert [len(batch) for batch in batches] == expected_sizes
+    assert case.replies == [True] + [False] * (len(expected_sizes) - 1)
     assert [node.content[Image][0].raw for batch in batches for node in batch] == images
     assert [node.name for batch in batches for node in batch] == [
         f"测试博士 | 卫戍战绩 {index}/{image_count}" for index in range(1, image_count + 1)
@@ -499,6 +523,9 @@ async def test_forward_batches_preserve_every_image_in_order(garrison_case, mock
 async def test_later_forward_failure_stops_remaining_batches_without_done(garrison_case, mocker):
     from nonebot_plugin_alconna import Image, Match, Reference, UniMessage
 
+    from nonebot_plugin_skland.config import config
+
+    mocker.patch.object(config, "forward_image_limit", 16)
     case = garrison_case
     data, resources = _garrison_payloads()
     images = [f"page-{index}".encode() for index in range(1, 34)]
